@@ -1,5 +1,5 @@
 // Parti-gyle extension for OpenMaltForge 6.16.0. All measurements in L, SG and Celsius.
-const PG = (() => {
+const PartiGyle = (() => {
   const copy = x => JSON.parse(JSON.stringify(x));
   const esc = x => String(x ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
   const numeric = v => v!=='' && v!=null && Number.isFinite(+v) ? +v : '';
