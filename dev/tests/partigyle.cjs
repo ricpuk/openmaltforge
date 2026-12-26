@@ -50,3 +50,29 @@ const sources = [...html.matchAll(/<script\s+src="([^"?]+)(?:\?[^"]*)?"/g)].map(
 for (const name of ['js/partigyle.js', 'js/brassins.js', 'js/app.js']) assert.ok(sources.includes(name));
 new vm.Script(sources.map(name => fs.readFileSync(web + name, 'utf8')).join('\n;\n'));
 console.log('Shared browser script scope passed.');
+
+// Exercise the application's calculator, not just the paired form.
+const app = fs.readFileSync(web + 'js/app.js', 'utf8');
+const computeSource = app.slice(app.indexOf('function compute()'), app.indexOf('async function adjust()'));
+const calcState = {kv: {equip: {vol: 20, eff: 75}}, brassins: pair};
+const calc = vm.runInNewContext(computeSource + '\ncompute', {
+  S: calcState,
+  PartiGyle, find: () => ({potentiel: 300, ebc: 0}), recSugars: () => [],
+  IBUF: {}, ibuF: () => '', garetz: () => {}, mashAttAdj: () => 0
+});
+function estimate(recipe) {
+  calcState.kv.recipe = {hops: [], yeasts: [], ...recipe};
+  return calc();
+}
+for (const [i, target] of [1.060, 1.035].entries()) {
+  const b = pair[i];
+  const recipe = {...b.recipe, ogT: target, real: {d_ferm: '1.080'}};
+  const result = estimate(recipe);
+  assert.equal(result.og, target);
+  assert.ok(Math.abs(result.fg - (1 + (target - 1) * 0.25)) < 1e-8);
+  assert.equal(estimate({id: b.rid, ogT: target, malts: recipe.malts}).og, target);
+  assert.equal(recipe.real.d_ferm, '1.080');
+}
+assert.equal(estimate({id: 'normal', ogT: 1.060, malts: []}).og, 1);
+assert.equal(estimate({bid:'other', id:'other', ogT: 1.060, malts: []}).og, 1);
+console.log('Planned OG and FG passed for both worts, library entries and ordinary recipes.');

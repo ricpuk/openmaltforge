@@ -44,7 +44,7 @@ function sheetData() {
       bout: w.vbot,
       df: null
     },
-    D = { pre: w.d1, debeb: w.d2, fineb: w.d3, ferm: w.d4, df: c.fg };
+    D = { pre: w.d1, debeb: w.d2, fineb: w.d3, ferm: PartiGyle.isPair(R) ? c.og : w.d4, df: c.fg };
   return { R, E, b, c, w, kgw, tm, co2T, V, D, y: R.yeasts[0] && find('yeasts', R.yeasts[0].n) };
 }
 /* champ à remplir directement dans la feuille (enregistré dans la recette : R.real) */

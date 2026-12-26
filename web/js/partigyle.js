@@ -16,6 +16,14 @@ const PartiGyle = (() => {
     };
   }
   const isPair = r => !!r?.pgLink && r.bid===r.pgLink.self;
+  // One grist supplies both worts. Its full potential cannot predict either OG.
+  function plannedOG(recipe, batches) {
+    const target = Number(recipe.ogT);
+    if (!Number.isFinite(target) || target <= 1) return null;
+    if (isPair(recipe)) return target;
+    if (recipe.bid || !recipe.id) return null;
+    return batches.some(b => b.rid === recipe.id && isPair(b.recipe)) ? target : null;
+  }
   function pairs(list) {
     return list.filter(b=>isPair(b.recipe) && b.recipe.pgLink.side==='A')
       .map(a=>[a,list.find(b=>b.id===a.recipe.pgLink.other)])
@@ -176,7 +184,10 @@ const PartiGyle = (() => {
       p.kettles.forEach((k,i)=>{
         const m=metrics(k), el=q('#out'+i);
         el.className=Math.abs(m.discrepancy)>5?'warn':'';
-        el.textContent='Model: '+fmt(m.volume)+' L after boil · '+fmt(m.projected,3)+' after dilution · ABV '+fmt(m.abv,2)+'%'+(m.discrepancy==null?'':' · Extract change '+fmt(m.discrepancy)+'%'+(el.className?' — check mixing, temperature and volume':''));
+        const delta=+k.target>1 && +k.real.d_ferm>0 ? Math.round((k.real.d_ferm-k.target)*1000) : null;
+        const diff=delta==null?'':' ('+(delta>0?'+':'')+delta+' points)';
+        el.textContent='Planned OG '+fmt(+k.target||null,3)+' · Actual OG '+fmt(+k.real.d_ferm||null,3)+diff+
+          ' · Projection from pre-boil readings '+fmt(m.projected,3)+' at '+fmt(m.volume==null?null:m.volume + +k.water)+' L after dilution · ABV '+(m.abv==null?'pending':fmt(m.abv,2)+'%')+(m.discrepancy==null?'':' · Extract change '+fmt(m.discrepancy)+'%'+(el.className?' — check mixing, temperature and volume':''));
       });
     };
     ui.querySelectorAll('[data-path]').forEach(el=>{
@@ -328,5 +339,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {mount,open,isPair,pairs,model,apply,repeat,balance,metrics,efficiency,render};
+  return {mount,open,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render};
 })();

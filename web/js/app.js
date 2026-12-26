@@ -1372,7 +1372,10 @@ function compute() {
       snf += p * (1 - x.f);
     } else if (x.u === 'Fermenteur') sfer += p * x.f;
   });
-  const og = 1 + (pts + spts) / 1000,
+  const planned = PartiGyle.plannedOG(R, S.brassins || []);
+  // Use the same extract basis for OG, attenuation, alcohol and bitterness.
+  if (planned != null) pts = Math.max(0, (planned - 1) * 1000 - spts);
+  const og = planned ?? (1 + (pts + spts) / 1000),
     VE = R.hops.length ? boilEndVol() : V;
   const F = IBUF[ibuF()],
     hibu = tot =>
