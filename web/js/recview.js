@@ -73,7 +73,8 @@ function rvOpen(i) {
   d.className = 'rvov noprint';
   d.innerHTML = rvHtml(b);
   const prev = document.activeElement,
-    close = () => {
+    close = (follow = false) => {
+      brewNavigation.closed(follow === true);
       document.removeEventListener('keydown', kd, true);
       d.remove();
       try {
@@ -95,12 +96,13 @@ function rvOpen(i) {
   const o = d.querySelector('.rvo');
   if (o)
     o.onclick = () => {
-      close();
+      close(true);
       bxOpen(b);
     };
   const cp = d.querySelector('.rvcp');
-  if (cp) cp.addEventListener('click', () => close());
+  if (cp) cp.addEventListener('click', () => close(true));
   document.addEventListener('keydown', kd, true);
+  brewNavigation.opened({kind: 'recipe', id: b.id}, close);
   document.body.appendChild(d);
   d.querySelector('.rvc').focus();
 }

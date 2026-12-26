@@ -220,6 +220,17 @@ async function scenarioApp(label) {
   try {
     const page = await newPage(srv.url, { init: FSA });
     await openDb(page);
+    await page.evaluate(() => { window.__historyProbe = true; });
+    await nav(page, 'brassins');
+    await nav(page, 'calcs');
+    await page.goBack();
+    await page.waitForFunction(() => CURSCR === 'brassins');
+    await page.goForward();
+    await page.waitForFunction(() => CURSCR === 'calcs');
+    await page.goBack();
+    await page.goBack();
+    await page.waitForFunction(() => CURSCR === 'conception');
+    check('Navigation précédente et suivante sans rechargement', await page.evaluate(() => window.__historyProbe === true));
     {
       /* 6.12.7 : Process par défaut = 3 phases renommées, sans étape « Glace dans le fermenteur » (6.13.0 : plus de glace) */
       const pd = await page.evaluate(() => {
@@ -9206,7 +9217,7 @@ async function scenarioI18n() {
     srv.close();
   }
 }
-/* 5.0.0 : au lancement, OpenMaltForge s'ouvre toujours sur la Conception (même si un autre écran était affiché) */
+/* Nouvelle ouverture sur la conception, rechargement sur l’écran courant. */
 async function scenarioLancement() {
   console.log('\n■ Lancement : écran de conception');
   const dir = freshCopy(),
@@ -9214,13 +9225,14 @@ async function scenarioLancement() {
   try {
     const page = await newPage(srv.url, { init: FSA });
     await openDb(page);
+    check('Nouvel onglet : conception', await page.evaluate(() => CURSCR === 'conception'));
     await page.evaluate(() => show('params'));
     await wait(300);
     const before = await page.$eval('#nav button.on', b => b.dataset.s);
     await page.reload();
     await openDb(page);
     const after = await page.$eval('#nav button.on', b => b.dataset.s);
-    check('au lancement (rechargement après l’écran Paramètres) : écran Conception affiché', before === 'params' && after === 'conception', before + ' → ' + after);
+    check('Rechargement : écran Paramètres conservé', before === 'params' && after === 'params', before + ' → ' + after);
     await page.context().close();
   } finally {
     srv.close ? srv.close() : srv.kill();

@@ -618,7 +618,9 @@ document.addEventListener('click', e => {
   const c = e.target.closest && e.target.closest('[data-ocat], #oback');
   if (!c) return;
   e.preventDefault();
+  brewNavigation.remember();
   OUTCAT = c.id === 'oback' ? null : c.dataset.ocat;
   calcsScreen();
+  brewNavigation.visit();
   scrollTo(0, 0);
 });

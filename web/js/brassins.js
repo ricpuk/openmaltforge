@@ -1400,6 +1400,7 @@ async function brRun(resume) {
   BRRUN.ro.observe(cz);
   brRunDraw();
   BRRUN.iv = setInterval(brRunTick, 200);
+  brewNavigation.opened({kind:'timer'}, brRunHide);
 }
 /* 6.16.39 : lignes du journal d'un brassin pour les notes du rendu HTML (toujours en français) : temps prévu, étape, date et
    heure, mesures ; rien tant qu'aucune action ni mesure n'est enregistrée */
@@ -1441,6 +1442,7 @@ function brHtmlUpd(b) {
 }
 /* 6.16.38 : retour à l'écran du brassin sans arrêter le déroulé (il continue en arrière-plan, sons compris), et retour */
 function brRunHide() {
+  brewNavigation.closed();
   BRRUN.el.hidden = true;
   brRunSave();
   if (CURSCR === 'brassin' && BRSW) brFiche();
@@ -1449,6 +1451,7 @@ function brRunShow() {
   const R = BRRUN;
   if (R.b && (CURSCR !== 'brassin' || !BRSW || BRSW.b !== R.b)) brOpen(R.b);
   R.el.hidden = false;
+  brewNavigation.opened({kind:'timer'}, brRunHide);
   brRunRefresh();
 }
 /* 6.16.38 : ce qui, dans le brassin, change le déroulé */
@@ -1796,6 +1799,7 @@ function brRunClose(keep) {
 function brRunDrop() {
   const R = BRRUN;
   if (!R) return;
+  if (!R.el.hidden) brewNavigation.closed();
   clearInterval(R.iv);
   if (R.ro) R.ro.disconnect();
   brWake(false);

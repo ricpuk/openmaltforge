@@ -5828,6 +5828,7 @@ document.addEventListener('click', e => {
   } else if (document.querySelector('header.navopen') && !e.target.closest('#nav')) navOpen(false);
 });
 function show(s) {
+  brewNavigation.remember();
   navOpen(false);
   {
     const b = document.getElementById('navtog');
@@ -5852,6 +5853,7 @@ function show(s) {
   if (pg && s !== 'labels' && s !== 'sheet') pg.remove();
   if (s === 'biblio') biblioSync();
   SCR[s][1]();
+  brewNavigation.visit();
   if (READY) ratioWarn();
 }
 /* ＋ Nouvelle recette (6.14.26 : aussi après la suppression de la recette en cours dans la Bibliothèque) */
@@ -6494,7 +6496,7 @@ load()
     ensureMash();
     recalcMalts();
     if (styleFix()) save();
-    show('conception') /* au lancement : toujours l'écran de conception */;
+    brewNavigation.start();
   });
 
 window.addEventListener &&

@@ -237,9 +237,13 @@ const PartiGyle = (() => {
     }
     update();
     const leave=()=>!busy && (!dirty || confirm('Discard unsaved changes?'));
-    root.oncancel=e=>{if(!leave())e.preventDefault()};
+    const dismiss=follow=>{
+      if(!preview)brewNavigation.closed(follow);
+      root.close();
+    };
+    root.oncancel=e=>{e.preventDefault();if(leave())dismiss(false)};
     root.onclose=()=>root.remove();
-    q('#close').onclick=()=>{if(leave()){root.close();if(preview)open(pair,true)}};
+    q('#close').onclick=()=>{if(leave()){dismiss(false);if(preview)open(pair,true)}};
     q('#export').onclick=()=>{
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([JSON.stringify({pair,plan:p},null,2)],{type:'application/json'}));
@@ -248,7 +252,8 @@ const PartiGyle = (() => {
     q('form').onsubmit=e=>e.preventDefault();
     root.showModal();
     if(preview)return;
-    ui.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>{if(leave()){root.close();brOpen(pair[+btn.dataset.open])}});
+    brewNavigation.opened({kind:'pair',ids:pair.map(b=>b.id)},()=>root.close(),leave);
+    ui.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>{if(leave()){dismiss(true);brOpen(pair[+btn.dataset.open])}});
     if(!isPair(pair[0].recipe))q('#repeat').disabled=true;
     if(locked){status.textContent='Closed batch · read only';q('.primary').disabled=true}
     async function commit(again){
@@ -277,7 +282,7 @@ const PartiGyle = (() => {
         status.textContent=err.message;
         return;
       }finally{busy=false;host.inert=false}
-      root.close();
+      dismiss(false);
       if(BRSW)brFiche();else brassinsScreen();
       notify('pg','Parti-gyle · '+(again?'Two planned batches created':'Both batches saved'),'ok');
 
@@ -297,15 +302,18 @@ const PartiGyle = (() => {
     const [a,b]=dialog.querySelectorAll('select');
     b.selectedIndex=1;
     const [cancel,review]=dialog.querySelectorAll('button');
-    cancel.onclick=()=>dialog.close();
+    const dismiss=follow=>{brewNavigation.closed(follow);dialog.close()};
+    cancel.onclick=()=>dismiss(false);
+    dialog.oncancel=e=>{e.preventDefault();dismiss(false)};
     review.onclick=()=>{
       const pair=[list[a.value],list[b.value]];
       if(a.value===b.value || !pair[0].recipe.malts.length || pair[1].recipe.malts.length)
         return alert('Select distinct batches with all grain on A and none on B.');
-      dialog.close(); open(pair);
+      dismiss(true); open(pair);
     };
     dialog.onclose=()=>dialog.remove();
     document.body.append(dialog);dialog.showModal();
+    brewNavigation.opened({kind:'picker'},()=>dialog.close());
   }
   function mount(el,b){
     if(!b){
@@ -339,5 +347,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {mount,open,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render};
+  return {mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render};
 })();
