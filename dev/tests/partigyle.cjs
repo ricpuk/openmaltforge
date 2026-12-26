@@ -76,3 +76,54 @@ for (const [i, target] of [1.060, 1.035].entries()) {
 assert.equal(estimate({id: 'normal', ogT: 1.060, malts: []}).og, 1);
 assert.equal(estimate({bid:'other', id:'other', ogT: 1.060, malts: []}).og, 1);
 console.log('Planned OG and FG passed for both worts, library entries and ordinary recipes.');
+
+// Two targets, different evaporation and dilution. No recorded values are
+// needed for planning. When provided, recorded volumes add a feasibility check.
+const schedule=PartiGyle.model(pair);
+Object.assign(schedule,{strike:30,retention:1,dead:0,yieldPct:75});
+Object.assign(schedule.kettles[0],{litres:22,target:1.060,dilution:2,loss:0,rate:4,minutes:60,sourceSG:1.066,initial:25});
+Object.assign(schedule.kettles[1],{litres:23,target:1.035,dilution:0,loss:0,rate:2,minutes:60,sourceSG:1.025,initial:26});
+schedule.kettles[1].real.v_debeb=26;
+const potential=()=>({potentiel:300});
+const calcPlan = () => PartiGyle.allocate(schedule,pair[0].recipe.malts,potential);
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8, a+' != '+b);
+const allocation=calcPlan();
+close(allocation.total,2125);
+close(allocation.rows[1].preSG,1.0322);
+close(allocation.rows[1].neededAtReading,1+0.035*24/26);
+close(allocation.rows[0].endSG,1.066);
+close(allocation.rows[0].preSG,1.055);
+close(allocation.sparge,28.444);
+for(const [i,r] of allocation.rows.entries()){
+  close(r.strong+r.weak,r.pre);
+  close(r.strong*66+r.weak*25,r.extract);
+  const alt=allocation.topUp[i];
+  close(alt.strong+alt.weak+alt.water,r.pre);
+  close(alt.strong*66+alt.weak*25,r.extract);
+}
+assert.ok(allocation.remaining[1]<0);
+const before=JSON.stringify(pair);
+const planned=PartiGyle.createPlan(pair,schedule,potential,'2027-01-03',()=>String(++index),()=>3);
+assert.equal(JSON.stringify(pair),before);
+assert.equal(planned[0].recipe.malts[0].p,9444);
+assert.equal(planned[1].recipe.malts.length,0);
+assert.equal(planned[1].recipe.ogT,1.035);
+assert.equal(planned[1].vol,23);
+close(PartiGyle.batchPlan(planned[1].recipe,planned).preSG,1.0322);
+assert.equal(PartiGyle.batchPlan({},planned),null);
+assert.equal(PartiGyle.batchPlan(planned[0].recipe,planned).strike,30);
+assert.equal(PartiGyle.batchPlan(planned[0].recipe,planned).sparge,28.44);
+assert.equal(PartiGyle.batchPlan(planned[1].recipe,planned).strike,0);
+assert.equal(PartiGyle.model(planned).kettles[1].initial,'');
+assert.equal(PartiGyle.model(planned).kettles[1].sourceSG,1.025);
+assert.equal(Object.keys(planned[0].recipe.real).length,0);
+schedule.kettles[1].loss=1;
+close(calcPlan().rows[1].pre,26);
+close(calcPlan().rows[1].extract,840);
+schedule.kettles[1].sourceSG=1.066;
+assert.match(calcPlan().issue,/stronger/);
+schedule.kettles[1].sourceSG=1.050;
+assert.match(calcPlan().issue,/outside/);
+schedule.kettles[0].dilution=22;
+assert.ok(calcPlan().error);
+console.log('Extract allocation, shortage, blending, water, scaled batches and transfer losses passed.');

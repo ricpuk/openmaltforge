@@ -4832,7 +4832,21 @@ function brew() {
     c = compute(),
     V = +E.vol || 30,
     kg = wIn('kg'),
-    o = wcalc();
+    o = wcalc(),
+    plan = PartiGyle.batchPlan(R, S.brassins || []);
+  if (plan) {
+    o.vpreb = plan.pre;
+    o.vpost = plan.end;
+    o.d2 = plan.preSG;
+    o.d3 = plan.endSG;
+    o.vferm = plan.litres;
+    if (plan.strike !== '' && plan.sparge !== '') {
+      o.v0 = plan.strike;
+      o.rinc = plan.sparge;
+      o.tot = plan.strike + plan.sparge;
+    }
+    if (plan.first > 1) o.d1 = plan.first;
+  }
   return {
     c,
     V,

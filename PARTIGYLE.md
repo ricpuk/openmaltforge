@@ -26,3 +26,11 @@ Run `node dev/tests/partigyle.cjs` and `go test ./internal/store ./internal/db .
 Use the recipe or batch name to copy its link or open it in a new tab. Links resolve by record ID even after renaming. Paired brews have a stable link at `/partigyle/{primary-batch-id}`. Batch sheets and labels use `/batches/{id}/sheet` and `/batches/{id}/labels`.
 
 When the tab becomes visible or regains focus, it requests the database and application revision headers. A warning appears if another save or deployment changed them. The app does not automatically reload, merge changes, or block saves. Keep a copy of unsaved edits before reloading. Use one editing tab at a time.
+
+## Pre-brew planner
+
+Enter each target OG, fermenter litres, transfer loss, dilution, evaporation rate and boil time. Use volumes at a common temperature. The planner works backward from the wort needed at final gravity, including transfer loss. It subtracts post-boil dilution and adds evaporation to find the required pre-boil volume. For example, 26 L before a 2 L boil-off with no dilution needs 24 × 35 / 26 ≈ 32.3 gravity points for an OG of 1.035.
+
+Estimate the first and second runnings SG. The planner solves each blend using the share (required SG − second SG) / (first SG − second SG). It flags unreachable blends. The comparison with a prior collection uses its recorded volumes and your assumed gravities. A suggested pre-boil water substitution applies only if enough stronger wort is available.
+
+**Create two batches from plan** scales the grist in its existing proportions using catalog potentials and estimated mash efficiency. The water calculation covers collection, grain retention and mash dead space. Check assumptions before brewing, especially if using adjunct sugar, extract or unequal temperature bases. The new pair has no measurements or inventory deductions. **Save both batches** edits the open pair instead.

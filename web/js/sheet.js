@@ -26,7 +26,7 @@ function sheetData() {
     E = S.kv.equip,
     b = brew(),
     c = b.c,
-    w = wcalc(),
+    w = b.o,
     kgw = wIn('kg'),
     tm = R.malts.reduce((a, x) => a + (+x.g || 0), 0),
     co2T = R.tcarbo === undefined || R.tcarbo === '' || R.tcarbo === null || isNaN(R.tcarbo) ? 20 : +R.tcarbo;
@@ -39,7 +39,7 @@ function sheetData() {
       debeb: w.vpreb,
       fineb: w.vpost,
       froid: w.vferm,
-      ferm: wIn('vol'),
+      ferm: PartiGyle.isPair(R) ? w.vferm : wIn('vol'),
       tr: w.vtr,
       bout: w.vbot,
       df: null
