@@ -555,7 +555,7 @@ function bxCards(L, flt) {
       nh = (R.hops || []).length;
     /* 6.14.7 : clic sur la carte = fiche de la recette (lecture seule) ; crayon ✎ = ouvrir dans la conception ; plus d'œil */
     return `<div class="bcard${r.imp ? ' imp' : ''}${bxLand() ? ' land' : ''}" data-bi="${i}" title="Consulter la recette (lecture seule)"><div class="bact">${r.imp ? '' : `<button data-bedit="${i}" title="Modifier : ouvrir dans la conception">✎</button>`}${bxNeedRel(r) ? bxRelBtn(i) : ''}${bxOutBtns(i)}<button data-bcopy="${i}" title="Copier la recette (pour la modifier)">📄</button><button class="x" data-bdel="${i}" title="Supprimer">✕</button></div>
- <div class="bglass">${bxMug(bxColor(c.ebc))}</div><div class="bbody"><h4>${hh(r.name)}</h4><div class="bs">${hh((r.style || '').replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">${bxType(R.impd && R.impd.type)}</div>
+ <div class="bglass">${bxMug(bxColor(c.ebc))}</div><div class="bbody"><h4>${brewNavigation.link("recipes",r.id,r.name)}</h4><div class="bs">${hh((r.style || '').replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">${bxType(R.impd && R.impd.type)}</div>
  <div class="bs bbr"><input class="bxb" data-bbr="${i}" size="${Math.max(8, String(r.brasseur || '-').length + 1)}" value="${esc(r.brasseur || '-')}" readonly tabindex="-1" title="Brasseur">${brOk(r.id)}</div>
  <div class="bmeta"><span title="${bxTip(R, 'malts')}">🌾 ${nm}</span><span title="${bxTip(R, 'hops')}">🌿 ${nh}</span><span title="Volume">💧 ${vF(r.vol, 1)}</span></div>
  <div class="bnum"><div><b>${dF(c.og)}</b><span>DI</span></div><div><b>${dF(c.fg)}</b><span>DF</span></div><div><b>${nf(c.ibu, 0)}</b><span>IBU</span></div><div><b>${nf(c.abv, 1)} %</b><span>Alcool</span></div></div></div></div>`;
@@ -605,7 +605,7 @@ function bxOpen(b) {
 }
 document.addEventListener('click', e => {
   const c = e.target.closest && e.target.closest('.bcard');
-  if (!c || e.target.closest('button,select')) return;
+  if (!c || e.target.closest('button,select,a')) return;
   if (S.biblio[+c.dataset.bi]) rvOpen(+c.dataset.bi);
 });
 document.addEventListener('change', e => {

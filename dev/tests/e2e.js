@@ -161,7 +161,7 @@ async function newPage(url, { init, viewport } = {}) {
 /* la base est chargée par le serveur dès l'ouverture : on attend que l'application soit prête */
 const openDb = async page => {
   await page.waitForFunction(() => typeof READY !== 'undefined' && READY, null, { timeout: 15000 });
-  await page.waitForSelector('#nav button.on', { state: 'attached' });
+  await page.waitForSelector('#nav a[data-s].on', { state: 'attached' });
   /* les tests attendent une écriture immédiate : on passe la sauvegarde automatique (5 min par défaut) à « après chaque modification » */
   await page.evaluate(() => {
     S.kv.equip.autoMin = 0;
@@ -175,7 +175,7 @@ const settle = page =>
 const nav = async (page, k) => {
   /* 6.14.35 : menu « hamburger » — on l'ouvre avant de choisir l'écran */
   if (!(await page.$('header.navopen'))) await page.click('#navtog');
-  await page.click(`#nav button[data-s="${k}"]`);
+  await page.click(`#nav a[data-s="${k}"]`);
   await wait(150);
 };
 const txt = (page, sel) => page.$eval(sel, e => e.textContent);
@@ -249,7 +249,7 @@ async function scenarioApp(label) {
     }
     check(
       'démarrage direct : base chargée par le serveur, sans popup ni sélection de fichier',
-      !(await page.$('#gate')) && (await page.evaluate(() => READY && !!document.querySelector('#nav button')))
+      !(await page.$('#gate')) && (await page.evaluate(() => READY && !!document.querySelector('#nav a[data-s]')))
     );
     const cnt = await page.evaluate(() => ({
       m: S.malts.length,
@@ -1243,7 +1243,7 @@ async function scenarioApp(label) {
         delete S.kv.equip.calc;
         updCalc();
         const tr = document.getElementById('calc-t').closest('tr'),
-          place = document.querySelectorAll('#calcp [data-calc]').length === 4 && !!document.querySelector('#c2-refr') && !!document.querySelector('#oback') && document.querySelector('#nav button.on').dataset.s === 'calcs';
+          place = document.querySelectorAll('#calcp [data-calc]').length === 4 && !!document.querySelector('#c2-refr') && !!document.querySelector('#oback') && document.querySelector('#nav a[data-s].on').dataset.s === 'calcs';
         return (
           defOk &&
           mix &&
@@ -1514,7 +1514,7 @@ async function scenarioApp(label) {
       await wait(150);
       const t1 = await page.evaluate(async () => {
         await saveNow();
-        const db = await (await fetch('api/etat')).text();
+        const db = await (await fetch('/api/etat')).text();
         return { txt: S.kv.recipe.etq.txt, pg: document.querySelector('#lpage').innerText, db: db.includes('Malt : Pale Ale 100%') };
       });
       await page.click('#lbtxt');
@@ -2776,7 +2776,7 @@ check(
             S.biblio.splice(r.idx[0], 1);
             o.back = S.biblio.length === n0;
             o.file = bxFileName({ name: 'IPA / test: "v2"' }, '.xml') === 'IPA _ test_ _v2_.xml';
-            const pr = await fetch('api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(b) });
+            const pr = await fetch('/api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(b) });
             const pb = new Uint8Array(await pr.arrayBuffer());
             o.pdf = pr.ok && String.fromCharCode(...pb.slice(0, 5)) === '%PDF-' && pb.length > 5000;
             /* 6.12.1 : visuel « Classique » de la feuille de brassage, polices intégrées ; 6.12.2 : volumes d'eau après les
@@ -2791,13 +2791,13 @@ check(
               big.recipe.malts = Array.from({ length: 20 }, (_, k) => ({ n: S.malts[k % S.malts.length].name, g: 500 }));
               big.recipe.hops = Array.from({ length: 15 }, (_, k) => ({ n: S.hops[k % S.hops.length].name, g: 20, use: 'Ébullition', t: 60 - k }));
               /* PDF réel : autant de pages physiques que de pages annoncées (aucune section ne déborde ni n'est coupée) */
-              const br = await fetch('api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(big) }),
+              const br = await fetch('/api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(big) }),
                 bt = new TextDecoder('latin1').decode(await br.arrayBuffer()),
                 np = (bt.match(/\/Type\s*\/Page(?![s\w])/g) || []).length,
                 na = +br.headers.get('X-OpenMaltForge-Pages');
               o.fit = br.ok && na >= 2 && np === na;
               if (!o.fit) o.dbgPages = [np, na];
-              const small = await fetch('api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(b) });
+              const small = await fetch('/api/pdf', { method: 'POST', headers: { 'X-OpenMaltForge': '1' }, body: bxPdfDoc(b) });
               o.small = (new TextDecoder('latin1').decode(await small.arrayBuffer()).match(/\/Type\s*\/Page(?![s\w])/g) || []).length === +small.headers.get('X-OpenMaltForge-Pages');
               {
                 /* 6.12.4 : paliers du PDF = Palier, °C, Temps (sans colonnes « réel ») */
@@ -4963,9 +4963,9 @@ check(
         const og = document.querySelectorAll('th.srt').length;
         S.biblio.pop();
         SORT.biblio = undefined;
-        const nav = [...document.querySelectorAll('#nav button, #nav a.kofi')].map(x => x.textContent || x.dataset.s || x.id);
+        const nav = [...document.querySelectorAll('#nav a[data-s], #nav a.kofi')].map(x => x.textContent || x.dataset.s || x.id);
         /* 6.15.6 : une icône devant chaque ligne du menu */
-        const navic = [...document.querySelectorAll('#nav button')].every(b => b.firstElementChild && b.firstElementChild.tagName === 'svg' && b.querySelector('span'));
+        const navic = [...document.querySelectorAll('#nav a[data-s]')].every(b => b.firstElementChild && b.firstElementChild.tagName === 'svg' && b.querySelector('span'));
         return { a, d, og, navic, nav: nav.slice(-4), kofi: document.getElementById('dbst').nextElementSibling?.id === 'navdon' };
       });
       check(
@@ -6765,7 +6765,7 @@ check(
       );
       const dc = await page.evaluate(async () => {
         const w = ms => new Promise(r => setTimeout(r, ms)),
-          b = [...document.querySelectorAll('#nav button, #nav a.kofi')],
+          b = [...document.querySelectorAll('#nav a[data-s], #nav a.kofi')],
           i = b.findIndex(x => x.dataset.s === 'doc'),
           o = { pos: b[i - 1].dataset.s === 'params' && i === b.length - 1, icon: !!(b[i] && b[i].querySelector('svg.fa-bookopen')) };
         b[i].click();
@@ -6914,7 +6914,7 @@ check(
         conception();
         await w(150);
         /* icône de don à droite de la documentation */
-        const nb = [...document.querySelectorAll('#nav button, #nav a.kofi')],
+        const nb = [...document.querySelectorAll('#nav a[data-s], #nav a.kofi')],
           di = nb.findIndex(x => x.id === 'navdon');
         /* 6.4.0 : bouton Ko-fi (image intégrée) à droite de la documentation ; jamais cliqué ici (ouvrirait la vraie page) */
         /* 6.6.0 : bouton Ko-fi dans l'en-tête, juste après le nom de la base */
@@ -7493,7 +7493,7 @@ check(
         }
         const lt = !!(S.kv.equip.theme && S.kv.equip.theme.light);
         if (!lt) document.getElementById('thsw').click();
-        o.nav = [...document.querySelectorAll('#nav button')].every(b => getComputedStyle(b).backgroundColor === 'rgba(0, 0, 0, 0)');
+        o.nav = [...document.querySelectorAll('#nav a[data-s]')].every(b => getComputedStyle(b).backgroundColor === 'rgba(0, 0, 0, 0)');
         /* 6.14.15 : icônes ▲ ▼ ✎ ✕ des fins de ligne (Process, paliers) sans fond en thème clair */
         show('params');
         await w(200);
@@ -7781,8 +7781,8 @@ async function scenarioServeur() {
     }
     {
       const r = await page.evaluate(async () => {
-        const g = await fetch('api/info').then(x => x.json());
-        const sans = await fetch('api/etat', { method: 'PUT', body: '{}' });
+        const g = await fetch('/api/info').then(x => x.json());
+        const sans = await fetch('/api/etat', { method: 'PUT', body: '{}' });
         return { g, sans: sans.status };
       });
       check(
@@ -8048,7 +8048,7 @@ async function scenarioI18n() {
       const en = await p0.evaluate(() => ({
         lang: LANG,
         db: S.kv.equip.lang || '',
-        nav: [...document.querySelectorAll('#nav button')].map(x => x.textContent.trim()).join('|')
+        nav: [...document.querySelectorAll('#nav a[data-s]')].map(x => x.textContent.trim()).join('|')
       }));
       check('langue par défaut d’une installation neuve : anglais (6.14.13)', en.lang === 'en' && !en.db && /Library/.test(en.nav) && !/Bibliothèque/.test(en.nav), JSON.stringify(en));
       await p0.context().close();
@@ -8056,7 +8056,7 @@ async function scenarioI18n() {
     const page = await newPage(srv.url, { init: FSA });
     await openDb(page);
     await wait(2500);
-    const navT = () => page.$$eval('#nav button', e => e.map(x => x.textContent.trim()));
+    const navT = () => page.$$eval('#nav a[data-s]', e => e.map(x => x.textContent.trim()));
     check(
       'langue des tests : français (choix mémorisé dans le profil du navigateur)',
       (await navT()).includes('Bibliothèque') && (await page.evaluate(() => LANG === 'fr' && S.kv.equip.lang !== 'en'))
@@ -9228,10 +9228,10 @@ async function scenarioLancement() {
     check('Nouvel onglet : conception', await page.evaluate(() => CURSCR === 'conception'));
     await page.evaluate(() => show('params'));
     await wait(300);
-    const before = await page.$eval('#nav button.on', b => b.dataset.s);
+    const before = await page.$eval('#nav a[data-s].on', b => b.dataset.s);
     await page.reload();
     await openDb(page);
-    const after = await page.$eval('#nav button.on', b => b.dataset.s);
+    const after = await page.$eval('#nav a[data-s].on', b => b.dataset.s);
     check('Rechargement : écran Paramètres conservé', before === 'params' && after === 'params', before + ' → ' + after);
     await page.context().close();
   } finally {

@@ -520,15 +520,15 @@ function calcsScreen() {
     OUTCAT = null;
     main.innerHTML = `<div class="ocats">${C2CATS.map(
       ([k, n, icon, tools]) =>
-        `<button class="ocard" data-ocat="${k}">${ic(icon)}<b>${n}</b><span>${tools
+        `<a href="/tools/${k}" class="ocard" data-ocat="${k}">${ic(icon)}<b>${n}</b><span>${tools
           .map(id => `<i>${C2TOOLS[id].t}</i>`)
-          .join('')}</span></button>`
+          .join('')}</span></a>`
     ).join('')}</div>`;
     return;
   }
   const ids = cat[3],
     h = Math.ceil(ids.length / 2);
-  main.innerHTML = `<div class="obar"><a href="#" id="oback">← ${tx('Catégories')}</a><h2>${cat[1]}</h2></div><div class="pg"><div class="col2">${ids
+  main.innerHTML = `<div class="obar"><a href="/tools" id="oback">← ${tx('Catégories')}</a><h2>${cat[1]}</h2></div><div class="pg"><div class="col2">${ids
     .slice(0, h)
     .map(c2Panel)
     .join('')}</div><div class="col2">${ids.slice(h).map(c2Panel).join('')}</div></div>`;
@@ -616,8 +616,7 @@ function c2Input(t) {
 }
 document.addEventListener('click', e => {
   const c = e.target.closest && e.target.closest('[data-ocat], #oback');
-  if (!c) return;
-  e.preventDefault();
+  if (!c || !brewNavigation.plain(e)) return;
   brewNavigation.remember();
   OUTCAT = c.id === 'oback' ? null : c.dataset.ocat;
   calcsScreen();

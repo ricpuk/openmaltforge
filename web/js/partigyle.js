@@ -325,11 +325,11 @@ const PartiGyle = (() => {
     }
     for(const pair of pairs(brList())){
       if(b && !pair.includes(b))continue;
-      const button=document.createElement('button');
-      button.type='button';
-      button.style='background:#164f42;color:white;padding:10px 16px;margin:6px 12px;border-radius:9px;font-weight:bold;cursor:pointer';
+      const button=document.createElement('a');
+      button.href=brewNavigation.recordPath('partigyle',pair[0].id);
+      button.style='display:inline-block;text-decoration:none;background:#164f42;color:white;padding:10px 16px;margin:6px 12px;border-radius:9px;font-weight:bold;cursor:pointer';
       button.textContent='Parti-gyle  ·  '+pair[0].recipe.date+'  /  '+brNo(pair[0]).code+' + '+brNo(pair[1]).code;
-      button.onclick=()=>open(pair);
+      button.onclick=e=>{if(brewNavigation.plain(e))open(pair)};
       el.prepend(button);
     }
   }

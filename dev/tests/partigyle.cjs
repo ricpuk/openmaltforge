@@ -46,7 +46,7 @@ console.log('Parti-gyle calculations, persistence and repeat planning passed.');
 // Classic scripts share one global lexical scope. Catch duplicate names at startup.
 const web = __dirname + '/../../web/';
 const html = fs.readFileSync(web + 'index.html', 'utf8');
-const sources = [...html.matchAll(/<script\s+src="([^"?]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
+const sources = [...html.matchAll(/<script\s+src="([^"?]+)(?:\?[^"]*)?"/g)].map(m => m[1].replace(/^\//, ''));
 for (const name of ['js/partigyle.js', 'js/brassins.js', 'js/app.js']) assert.ok(sources.includes(name));
 new vm.Script(sources.map(name => fs.readFileSync(web + name, 'utf8')).join('\n;\n'));
 console.log('Shared browser script scope passed.');

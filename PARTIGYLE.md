@@ -20,3 +20,9 @@ Shared metadata lives on the primary batch. Export JSON before deleting the prim
 ## Tests
 
 Run `node dev/tests/partigyle.cjs` and `go test ./internal/store ./internal/db ./web`. Build with `go build -o openmaltforge ./cmd/openmaltforge`.
+
+## Bookmarks and multiple tabs
+
+Use the recipe or batch name to copy its link or open it in a new tab. Links resolve by record ID even after renaming. Paired brews have a stable link at `/partigyle/{primary-batch-id}`. Batch sheets and labels use `/batches/{id}/sheet` and `/batches/{id}/labels`.
+
+When the tab becomes visible or regains focus, it requests the database and application revision headers. A warning appears if another save or deployment changed them. The app does not automatically reload, merge changes, or block saves. Keep a copy of unsaved edits before reloading. Use one editing tab at a time.

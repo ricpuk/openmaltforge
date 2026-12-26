@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -190,6 +191,11 @@ func (s *Server) Handler() http.Handler {
 	files := http.FileServer(http.FS(s.web))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		// Only app routes get the shell. Missing API calls and assets must stay 404s.
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && appRoute(r.URL.Path) {
+			r = r.Clone(r.Context())
+			r.URL.Path, r.URL.RawPath = "/", ""
+		}
 		files.ServeHTTP(w, r)
 	}))
 	return localOnly(mux)
@@ -219,30 +225,64 @@ func writeAllowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func appRoute(path string) bool {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	switch parts[0] {
+	case "designer", "malts", "hops", "yeasts", "water", "styles", "ingredients", "supplies", "html", "labels", "sheet", "settings", "equipment", "documentation":
+		return len(parts) == 1
+	case "tools":
+		return len(parts) <= 2
+	case "recipes", "batches":
+		return len(parts) <= 3
+	case "partigyle":
+		return len(parts) == 2 || len(parts) == 3
+	case "brewing":
+		return len(parts) == 3 && parts[2] == "parti-gyle"
+	}
+	return false
+}
+
+// Include the commit for custom builds sharing an upstream version number.
+var browserBuild = func() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				return config.Version + "-" + setting.Value
+			}
+		}
+	}
+	return config.Version
+}()
+
 func (s *Server) dbHeaders(w http.ResponseWriter) {
+	w.Header().Set("X-OpenMaltForge-Build", browserBuild)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-OpenMaltForge-Db", url.PathEscape(filepath.Base(s.path)))
 	w.Header().Set("X-OpenMaltForge-Path", url.PathEscape(s.path))
 	if st, err := os.Stat(s.path); err == nil {
+		w.Header().Set("X-OpenMaltForge-Revision", fmt.Sprint(st.ModTime().UnixNano()))
 		w.Header().Set("X-OpenMaltForge-Mtime", fmt.Sprint(st.ModTime().UnixMilli()))
 	}
 }
 
 func (s *Server) etat(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
-	case http.MethodGet, http.MethodHead:
+	case http.MethodHead:
+		s.mu.Lock()
+		s.dbHeaders(w)
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	case http.MethodGet:
 		s.mu.Lock()
 		b, err := s.st.Load()
+		s.dbHeaders(w)
 		s.mu.Unlock()
 		if err != nil {
 			http.Error(w, "lecture de la base : "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.dbHeaders(w)
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		if r.Method == http.MethodGet {
-			w.Write(b)
-		}
+		w.Write(b)
 	case http.MethodPut:
 		if !writeAllowed(w, r) {
 			return
@@ -254,12 +294,12 @@ func (s *Server) etat(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		err = s.st.Save(b)
+		s.dbHeaders(w)
 		s.mu.Unlock()
 		if err != nil {
 			http.Error(w, "écriture de la base : "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		s.dbHeaders(w)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)

@@ -721,12 +721,13 @@ const why = () => (WHYT[PST] || '') + (WHY ? ' [' + WHY + ']' : ''),
   escH = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /* appel de l'API du serveur ; erreur = message renvoyé par le serveur */
 async function api(u, o) {
-  const r = await fetch(u, { cache: 'no-store', ...(o || {}) });
+  const r = await fetch(u.startsWith('api/') ? '/' + u : u, { cache: 'no-store', ...(o || {}) });
   if (!r.ok) throw new Error((await r.text()).trim() || 'erreur ' + r.status);
   return r;
 }
 const dbHdr = r =>
   (DB = {
+    revision: brewFreshness.revision(r),
     name: decodeURIComponent(r.headers.get('X-OpenMaltForge-Db') || 'openmaltforge.sqlite'),
     path: decodeURIComponent(r.headers.get('X-OpenMaltForge-Path') || '')
   });
@@ -1227,10 +1228,10 @@ async function load() {
     if (document.hidden && PEND) persist();
   });
   /* battement : le serveur s'arrête quand la fenêtre n'en envoie plus */
-  const beat = () => fetch('api/ping', { cache: 'no-store' }).catch(() => {});
+  const beat = () => fetch('/api/ping', { cache: 'no-store' }).catch(() => {});
   beat();
   setInterval(beat, 3000);
-  addEventListener('pagehide', () => navigator.sendBeacon && navigator.sendBeacon('api/bye'));
+  addEventListener('pagehide', () => navigator.sendBeacon && navigator.sendBeacon('/api/bye'));
 }
 /* Calculs : Tinseth x coefficient d'usage */
 /* 6.15.15 : IBU d'un houblon (Tinseth) — bigness × ftemps × mg/L, sur le volume de fin d'ébullition. First Wort :
@@ -4749,7 +4750,7 @@ function docScreen() {
   const light = document.documentElement.classList.contains('light') || document.body.classList.contains('light');
   /* documentation dans la langue de l'interface (index.html = français, index.<langue>.html sinon) */
   const f = LANG === 'fr' ? 'index.html' : 'index.' + LANG + '.html';
-  main.innerHTML = `<iframe id="docf" class="docf" title="Documentation d’OpenMaltForge" src="doc/${f}?v=${VER}${light ? '&theme=light' : ''}"></iframe>`;
+  main.innerHTML = `<iframe id="docf" class="docf" title="Documentation d’OpenMaltForge" src="/doc/${f}?v=${VER}${light ? '&theme=light' : ''}"></iframe>`;
 }
 /* Paliers, volumes, densités */
 const VER = '6.16.0',
@@ -5494,7 +5495,7 @@ function biblio() {
   const cut = t => `<td class="cut">${t ? `<div class="cutv" title="${esc(t)}">${hh(t)}</div>` : ''}</td>`;
   const rows = LV.map(
     ({ i, r, c }) =>
-      `<tr tabindex="-1"><td class="nm">${hh(r.name)}</td><td><input class="bxb" data-bbr="${i}" value="${esc(r.brasseur || (r.imp ? '-' : ''))}"${r.imp ? ' readonly tabindex="-1"' : ''} placeholder="–" title="${r.imp ? 'Recette importée : non modifiable' : 'Nom du brasseur'}"></td><td class="ckc">${brOk(r.id)}</td><td>${hh(r.style)}</td><td>${dN(c.og)}</td><td>${dN(c.fg)}</td><td>${nf(c.ibu, 1)}</td><td>${cN(c.ebc)}</td><td>${nf(c.abv, 1)}</td>${cut(names('malts', r.recipe.malts || []))}${cut(names('hops', r.recipe.hops || []))}${cut(names('yeasts', r.recipe.yeasts || []))}<td class="act"><span class="acts"><span class="as"><button class="pen" data-bview="${i}" title="Consulter la recette (lecture seule)">👁</button></span><span class="as">${r.imp ? '' : `<button class="pen" data-bedit="${i}" title="Modifier : ouvrir dans la conception">✎</button>`}</span><span class="as">${bxNeedRel(r) ? bxRelBtn(i) : ''}</span><span class="as"><button class="pen" data-bcopy="${i}" title="Copier la recette (pour la modifier)">📄</button></span><span class="as"><button class="pen" data-bexp="${i}" title="Exporter la recette (PDF, beer.xml, BeerJSON)">${ic('fexport')}</button></span><span class="as"><button class="pen" data-bmail="${i}" title="Envoyer la recette par mail (PDF, beer.xml, BeerJSON)">${ic('mail')}</button></span><span class="as"><button class="x" data-bdel="${i}" title="Supprimer">✕</button></span></span></td></tr>`
+      `<tr tabindex="-1"><td class="nm">${brewNavigation.link("recipes",r.id,r.name)}</td><td><input class="bxb" data-bbr="${i}" value="${esc(r.brasseur || (r.imp ? '-' : ''))}"${r.imp ? ' readonly tabindex="-1"' : ''} placeholder="–" title="${r.imp ? 'Recette importée : non modifiable' : 'Nom du brasseur'}"></td><td class="ckc">${brOk(r.id)}</td><td>${hh(r.style)}</td><td>${dN(c.og)}</td><td>${dN(c.fg)}</td><td>${nf(c.ibu, 1)}</td><td>${cN(c.ebc)}</td><td>${nf(c.abv, 1)}</td>${cut(names('malts', r.recipe.malts || []))}${cut(names('hops', r.recipe.hops || []))}${cut(names('yeasts', r.recipe.yeasts || []))}<td class="act"><span class="acts"><span class="as"><button class="pen" data-bview="${i}" title="Consulter la recette (lecture seule)">👁</button></span><span class="as">${r.imp ? '' : `<button class="pen" data-bedit="${i}" title="Modifier : ouvrir dans la conception">✎</button>`}</span><span class="as">${bxNeedRel(r) ? bxRelBtn(i) : ''}</span><span class="as"><button class="pen" data-bcopy="${i}" title="Copier la recette (pour la modifier)">📄</button></span><span class="as"><button class="pen" data-bexp="${i}" title="Exporter la recette (PDF, beer.xml, BeerJSON)">${ic('fexport')}</button></span><span class="as"><button class="pen" data-bmail="${i}" title="Envoyer la recette par mail (PDF, beer.xml, BeerJSON)">${ic('mail')}</button></span><span class="as"><button class="x" data-bdel="${i}" title="Supprimer">✕</button></span></span></td></tr>`
   ).join('');
   const BFL = {
       name: 'Nom',
@@ -5845,7 +5846,7 @@ function show(s) {
       .filter(([k]) => k !== 'brassin' && (k !== 'html' || htmlOn()))
     .map(
       ([k, [l]]) =>
-        `<button data-s="${k}"${k === 'doc' ? ` class="navdoc${k === s ? ' on' : ''}"` : k === s ? ' class="on"' : ''}>${ic(NAVIC[k])}<span>${l}</span></button>`
+        `<a href="${brewNavigation.path({screen:k})}" data-s="${k}"${k === 'doc' ? ` class="navdoc${k === s ? ' on' : ''}"` : k === s ? ' class="on"' : ''}>${ic(NAVIC[k])}<span>${l}</span></a>`
     )
     .join('');
   applyTheme();
@@ -5882,7 +5883,9 @@ function newRecipe() {
 document.addEventListener('click', async e => {
   const d = e.target.dataset,
     R = S.kv && S.kv.recipe;
-  if (d.s) show(d.s);
+  if (d.s && e.target.closest('#nav')) {
+    if (brewNavigation.plain(e)) show(d.s);
+  }
   else if (e.target.id === 'calc') adjust();
   else if (e.target.closest && e.target.closest('#brew')) brNew();
   else if (e.target.id === 'dbsave' || e.target.id === 'dbst' || (e.target.closest && e.target.closest('.hw'))) saveAll();
@@ -6497,6 +6500,7 @@ load()
     recalcMalts();
     if (styleFix()) save();
     brewNavigation.start();
+    brewFreshness.start();
   });
 
 window.addEventListener &&

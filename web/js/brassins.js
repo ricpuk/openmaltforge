@@ -357,14 +357,14 @@ function brassinsScreen() {
     const card = x => {
       const t = txt(x);
       return `<div class="bcard${bxLand() ? ' land' : ''}" data-bro="${x.i}" title="Ouvrir la fiche du brassin"><div class="bact"><button data-bro="${x.i}" title="Modifier le brassin">✎</button><button data-brsh="${x.i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[x.i] || {}).statut === 'fini' ? '' : `<button data-brrun="${x.i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${x.i}" title="Supprimer le brassin">✕</button></div>
-<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${hh(x.name || 'Sans nom')}</h4><div class="bs"><b>${hh(t.no)}</b> · Version ${x.ver} · ${hh(x.statut)}</div><div class="bs">${hh(String(x.style).replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">📅 ${hh(t.date || '-')}</div>
+<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${brewNavigation.link("batches",x.b.id,x.name)}</h4><div class="bs"><b>${hh(t.no)}</b> · Version ${x.ver} · ${hh(x.statut)}</div><div class="bs">${hh(String(x.style).replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">📅 ${hh(t.date || '-')}</div>
 <div class="bnum"><div><b>${x.og ? dF(x.og) : '-'}</b><span>DI</span></div><div><b>${x.fg ? dF(x.fg) : '-'}</b><span>DF</span></div><div><b>${x.abv == null ? '-' : nf(x.abv, 1) + ' %'}</b><span>Alcool</span></div><div><b>${x.eff == null ? '-' : nf(x.eff, 0) + ' %'}</b><span>Rendement</span></div></div></div></div>`;
     };
     body = `<div class="bcards${bxLand() ? ' land' : ''}"><div class="bsort noprint">Trier par <select id="brsortsel">${BRC.map(c => `<option value="${c}"${so.c === c ? ' selected' : ''}>${BRL[c]}</option>`).join('')}</select><button id="brsortdir" title="Inverser l’ordre">${so.d === -1 ? '↓' : '↑'}</button></div><div class="bflt noprint">${BRC.map(fi).join('')}${fx}</div><div class="bgrid">${L.map(card).join('') || none}</div></div>`;
   } else {
     const rows = L.map(x => {
       const t = txt(x);
-      return `<tr tabindex="-1"><td class="nm">${hh(x.name)}</td><td>${x.ver}</td><td>${hh(t.no)}</td><td>${hh(x.style)}</td><td>${hh(x.statut)}</td><td>${hh(t.date)}</td><td>${t.ogp}</td><td>${t.og}</td><td>${t.fg}</td><td>${t.abv}</td><td>${t.eff}</td><td class="act"><span class="acts">${acts(x.i)}</span></td></tr>`;
+      return `<tr tabindex="-1"><td class="nm">${brewNavigation.link("batches",x.b.id,x.name)}</td><td>${x.ver}</td><td>${hh(t.no)}</td><td>${hh(x.style)}</td><td>${hh(x.statut)}</td><td>${hh(t.date)}</td><td>${t.ogp}</td><td>${t.og}</td><td>${t.fg}</td><td>${t.abv}</td><td>${t.eff}</td><td class="act"><span class="acts">${acts(x.i)}</span></td></tr>`;
     }).join('');
     body = `<div class="scr"><table class="db lib brl"><tr class="flt">${BRC.map(c => `<th>${fi(c)}</th>`).join('')}<th>${fx}</th></tr><tr class="hd">${BRC.map(th).join('')}<th></th></tr>${rows || `<tr><td colspan="11">${none}</td></tr>`}</table></div>`;
   }
@@ -813,6 +813,7 @@ const brOpen = (b, scr) => {
   show(scr || 'brassin');
 };
 document.addEventListener('click', e => {
+  if (e.target.closest?.('a[data-record]')) return;
   const t = e.target.closest && e.target.closest('button, [data-bro], [data-brs]');
   if (!t) return;
   const d = t.dataset;

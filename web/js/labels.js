@@ -2266,7 +2266,7 @@ function fontsSeedLoad() {
   if (typeof FONTS_SEED !== 'undefined') return Promise.resolve(true);
   return new Promise(res => {
     const sc = document.createElement('script');
-    sc.src = 'js/fonts_seed.js?v=' + (typeof VER !== 'undefined' ? VER : '');
+    sc.src = '/js/fonts_seed.js?v=' + (typeof VER !== 'undefined' ? VER : '');
     sc.onload = () => res(typeof FONTS_SEED !== 'undefined');
     sc.onerror = () => res(false);
     document.head.appendChild(sc);
