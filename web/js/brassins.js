@@ -90,6 +90,8 @@ function brMake(R, o) {
   const rec = JSON.parse(JSON.stringify(R)),
     id = brId();
   ['courNo', 'imp', 'impd'].forEach(k => delete rec[k]);
+  delete rec.pgDay;
+  delete rec.pgLink;
   rec.id = id;
   rec.bid = id;
   ['malts', 'hops', 'yeasts', 'ings', 'conso'].forEach(k => (rec[k] || []).forEach(x => (x.p = x.g)));
@@ -238,8 +240,8 @@ function brCalc() {
     X,
     di,
     df,
-    effM: eff(dpre, vpre, sMash),
-    effG: eff(di, vferm, sOg),
+    effM: PG.isPair(R) ? null : eff(dpre, vpre, sMash),
+    effG: PG.isPair(R) ? null : eff(di, vferm, sOg),
     vferm,
     vfermP: X.V.ferm,
     att: di && df && di > 1 ? ((di - df) / (di - 1)) * 100 : null,
@@ -367,6 +369,7 @@ function brassinsScreen() {
     body = `<div class="scr"><table class="db lib brl"><tr class="flt">${BRC.map(c => `<th>${fi(c)}</th>`).join('')}<th>${fx}</th></tr><tr class="hd">${BRC.map(th).join('')}<th></th></tr>${rows || `<tr><td colspan="11">${none}</td></tr>`}</table></div>`;
   }
   main.innerHTML = `<div class="panel" style="margin:10px 12px"><h3>Brassins (${fa.length ? L.length + ' / ' : ''}${brList().length})<span class="vwc"><button id="brview" title="Basculer entre la vue liste et la vue cartes">${cv ? '☰ Vue liste' : '▦ Vue cartes'}</button>${cv && bxLandOk() ? `<button id="bland" class="thsw blsw${E.bland ? ' dark' : ''}" role="switch" aria-checked="${E.bland ? 'true' : 'false'}" title="${E.bland ? 'Passer les cartes en portrait' : 'Passer les cartes en paysage'}"><span class="thk"></span>${ic('paysage').replace('<svg class="', '<svg class="thmo ')}${ic('portrait').replace('<svg class="', '<svg class="thsu ')}</button>` : ''}</span></h3>${body}</div>`;
+  PG.mount(main);
 }
 /* ---------- fiche du brassin ---------- */
 /* 6.16.33 (une fois) : les lignes à temps négatif (préparation) des paliers d'empâtage passent dans la Chronologie de la
@@ -546,6 +549,7 @@ function brFiche() {
   /* 6. dégustation */
   const nxt = `<div class="panel"><h3>À améliorer</h3><textarea data-bn="next" rows="4" placeholder="Ce qu’il faudra améliorer au prochain brassin de cette recette">${hh(R.next || '')}</textarea></div>`;
   main.innerHTML = `<div class="brf">${id}${day}${seed}${ferm}${cnd}${orgPanel(1)}${nxt}</div>`;
+  PG.mount(main,b);
   updOrg();
   brLock();
 }
@@ -791,6 +795,11 @@ async function brDelete(i) {
   if (!ok) return;
   if (BRRUN && BRRUN.b === b) brRunDrop();
   if (BRSW && BRSW.b === b) brUnuse();
+  const linked = PG.pairs(brList()).find(pair => pair.includes(b));
+  if (linked) {
+    const other = linked.find(item => item !== b);
+    delete other.recipe.pgLink;
+  }
   stockBack(b.recipe);
   brList().splice(i, 1);
   await saveNow();
