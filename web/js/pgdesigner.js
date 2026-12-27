@@ -109,20 +109,6 @@ const PgDesigner = (() => {
     const share=row.extract/(next.a.available?next.a.supply:next.a.total);
     return {og:1+next.a.supply*share/row.final/1000,share,end:row.end};
   }
-  // Use all collected wort while keeping both target gravities fixed.
-  // Solve volume and extract balances, then check both source constraints.
-  function fitVolumes(p,grist,a){
-    if(!a?.source)return null;
-    const final=a.available[0]+a.available[1]+p.kettles.reduce((v,k)=>v + +k.dilution-k.rate*k.minutes/60,0);
-    const [x,y]=p.kettles.map(k=>1000*(k.target-1));
-    if(Math.abs(x-y)<1e-8)return null;
-    const first=(a.supply-y*final)/(x-y);
-    const litres=[first,final-first].map((v,i)=>+(v-p.kettles[i].loss).toFixed(6));
-    if(!litres.every(v=>v>0 && v<=5000))return null;
-    const trial=clone(p);
-    trial.kettles.forEach((k,i)=>{k.litres=litres[i]});
-    return PartiGyle.draft(trial,grist,lookup).error?null:litres;
-  }
   function scale(r){
     const next=proposal(r);
     if(next.a?.scale){
@@ -404,16 +390,9 @@ const PgDesigner = (() => {
       const result=$('#pgresult');
       result.textContent=(a?.supply?a.supply.toFixed(1)+' L-points available · ':'')+
         (next.error||'Blend ready · '+a.volume.toFixed(2)+' L pre-boil');
-      const fit=fitVolumes(p,grist,a);
-      if(fit && fit.some((v,i)=>Math.abs(v-p.kettles[i].litres)>0.001)){
-        const button=document.createElement('button');
-        button.textContent='Use all runnings · A '+fit[0].toFixed(2)+' L / B '+fit[1].toFixed(2)+' L into fermenters';
-        button.onclick=()=>{
-          r.pgDesign.plan.kettles.forEach((k,i)=>{k.litres=fit[i]});
-          S.kv.equip.vol=fit[r.pgDesign.side];save();conception();
-        };
-        result.append(document.createElement('br'),button);
-      }
+      const unused=a?.left?.reduce((sum,v)=>sum+v,0);
+      if(next.error)result.textContent='⚠ '+result.textContent;
+      else if(unused>=0.005)result.textContent+=' · ⚠ '+unused.toFixed(2)+' L of runnings left unused.';
     }else if(next.error){
       $('#pgresult').textContent=next.error;
     }else{
@@ -427,5 +406,5 @@ const PgDesigner = (() => {
       const el=$('#w-'+key);if(el)el.textContent=Number.isFinite(+val)?vN(+val,2):'—';
     }
   }
-  return {fitVolumes,proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,scale,batches,brew};
+  return {proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,scale,batches,brew};
 })();
