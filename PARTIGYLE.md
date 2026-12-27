@@ -34,3 +34,18 @@ Enter each target OG, fermenter litres, transfer loss, dilution, evaporation rat
 Estimate the first and second runnings SG. The planner solves each blend using the share (required SG − second SG) / (first SG − second SG). It flags unreachable blends. The comparison with a prior collection uses its recorded volumes and your assumed gravities. A suggested pre-boil water substitution applies only if enough stronger wort is available.
 
 **Create two batches from plan** scales the grist in its existing proportions using catalog potentials and estimated mash efficiency. The water calculation covers collection, grain retention and mash dead space. Check assumptions before brewing, especially if using adjunct sugar, extract or unequal temperature bases. The new pair has no measurements or inventory deductions. **Save both batches** edits the open pair instead.
+
+## Reusable recipes
+
+Open Recipes and choose the parti-gyle above the library list. Each distinct
+pair of linked library recipes gets a draft from its latest linked brew.
+Save recipe stores an independent plan on the primary library entry under
+`pgParents`, keyed by the secondary recipe ID. Keep both library entries.
+Changes to their standalone recipes do not update a saved parent.
+
+Brew recipe saves the plan and adds two linked, planned batches in one save.
+Base grain weights set the proportions. The planner scales the grist and
+sparge water for both targets and keeps hop and yeast amounts as entered.
+Check the assumed runnings gravities and efficiency before brewing. Predictions
+use the saved split or, for older brews with no exchange recorded, an estimate
+from pre-boil samples. Actual OG is always a separate reading.

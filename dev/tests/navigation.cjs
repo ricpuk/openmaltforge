@@ -158,3 +158,5 @@ nav.closed();
 assert.equal(screen(),'biblio');
 assert.equal(history.state.omf.layer,null);
 console.log('Direct links, stale slugs, modified clicks and direct modal close passed.');
+assert.equal(nav.resolve('/recipes/rA/pg-beer').layer.kind,'recipe');
+assert.equal(nav.resolve('/recipes/rA/pg~rB').layer.secondary,'rB');
