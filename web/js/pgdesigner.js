@@ -148,7 +148,7 @@ const PgDesigner = (() => {
   function prepare(r){
     if(!r.pgDesign)return;
     migrateWater(r);
-    if(!r.pgDesign.view || r.pgDesign.view==='mash')selectView(r,'blend');
+    if(!r.pgDesign.view)selectView(r,'blend');
     const {plan:p}=r.pgDesign;
     p.collection=PartiGyle.plannedCollections(p);
     p.transfer??=[0,0];
@@ -169,31 +169,61 @@ const PgDesigner = (() => {
     p.rests=profile.steps.filter(x=>!x.role).map(x=>[x.t,x.m,'','']);
     // Older profiles also stored runnings SG. Never overwrite recipe measurements or estimates.
   }
-  function profileControls(r){
-    const p=r.pgDesign.plan,select=$('#pgprofiles'),name=$('#pgschedule');
+  function profileSummary(profile){
+    const {strike,retention,dead,yieldPct,collection}=profile.settings;
+    const steps=profile.steps.map(x=>hh(tx(x.k||'Rest'))+
+      (x.t!=='' && x.t!=null?' '+hh(x.t)+' °C':'')+(x.m?' / '+hh(x.m)+' min':'')).join(' → ');
+    return '<div style="line-height:1.6;margin:8px 0">'+
+      'Strike '+hh(strike)+' L · Grain absorption '+hh(retention)+' L/kg · Dead space '+hh(dead)+' L · Efficiency '+hh(yieldPct)+'%<br>'+
+      'First runnings '+hh(collection?.[0]??'—')+' L · Second runnings '+hh(collection?.[1]??'—')+' L'+
+      (steps?'<br>'+steps:'')+'</div>';
+  }
+  function settingsPanel(){
+    const profiles=S.kv.equip.pgMashProfiles||[];
+    return '<div class="panel full"><h3>Parti-gyle mash profiles</h3>'+
+      '<p>Create or edit profiles in Designer → Mash. Choose a saved profile in Recipe.</p>'+
+      profiles.map(profile=>'<details><summary>'+hh(profile.name)+'</summary>'+profileSummary(profile)+'</details>').join('')+'</div>';
+  }
+  function profileStatus(r){
+    const p=r.pgDesign.plan;
+    const source=(S.kv.equip.pgMashProfiles||[]).find(x=>x.name===p.schedule);
+    if(!source)return 'Custom mash';
+    const current=mashProfile(r,p.schedule);
+    const same=settings.every(key=>JSON.stringify(current.settings[key])===JSON.stringify(source.settings[key]))
+      && JSON.stringify(current.steps)===JSON.stringify(source.steps);
+    return same?'Saved profile':'Local changes';
+  }
+  function profileControls(r,mash){
+    const p=r.pgDesign.plan,select=$('#pgprofiles'),name=mash?$('#pgschedule'):null;
     const list=S.kv.equip.pgMashProfiles||[];
-    name.value=p.schedule||'';
-    name.oninput=()=>{p.schedule=name.value;select.value='';save()};
     list.forEach((row,i)=>select.add(new Option(row.name,String(i))));
     const selected=list.findIndex(row=>row.name===p.schedule);
     if(selected>=0)select.value=String(selected);
     select.onchange=()=>{
-      if(select.value===''){p.schedule=name.value='';save();return}
-      loadMash(r,list[+select.value]);save();conception();
+      if(select.value==='')p.schedule='';
+      else loadMash(r,list[+select.value]);
+      save();conception();
     };
+    $('#pgrestore').onclick=()=>{
+      if(selected<0||!confirm('Discard local mash changes and reload the saved profile?'))return;
+      loadMash(r,list[selected]);save();conception();
+    };
+    if(!mash)return;
+    name.value=p.schedule||'';
     $('#pgstore').onclick=async()=>{
       const title=name.value.trim();
       if(!title)return name.focus();
       const others=list.filter(x=>x.name!==title);
       if(others.length!==list.length && !confirm('Replace the saved mash profile “'+title+'”?'))return;
       if(!READY||!DB)return alert('Database unavailable');
-      const pending=PEND;
+      const pending=PEND,previous=p.schedule;
+      p.schedule=title;
       S.kv.equip.pgMashProfiles=[...others,mashProfile(r,title)];
       main.inert=true;
       try{
         if(await persist()!=='ok')throw Error('Could not save mash profile.');
       }catch(err){
-        S.kv.equip.pgMashProfiles=list;PEND=pending;alert(err.message);return;
+        p.schedule=previous;S.kv.equip.pgMashProfiles=list;PEND=pending;alert(err.message);return;
       }finally{main.inert=false}
       conception();notify('pg','Mash profile saved · '+title,'ok');
     };
@@ -218,7 +248,7 @@ const PgDesigner = (() => {
       '</section>';
     const minerals=minCost().r.map(x=>hh(tx(MCO[x.k]))+' · '+(+x.g).toFixed(2)+' g');
     return '<h3>Blend volumes</h3>'+
-      (next.error?'<p role="alert">'+hh(next.error)+' Check Recipe &amp; blend before filling the kettles.</p>':'')+
+      (next.error?'<p role="alert">'+hh(next.error)+' Check Mash and Recipe before filling the kettles.</p>':'')+
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin:12px 0 20px">'+
       run('First runnings','strong',0)+run('Second runnings','weak',1)+'</div>'+
       '<div style="overflow:auto"><table style="width:100%;text-align:left"><thead><tr><th>Wort comparison</th>'+
@@ -265,21 +295,25 @@ const PgDesigner = (() => {
     };
     if(!d)return;
     $('#newrec').hidden=true;
-    const p=d.plan,i=d.side,k=p.kettles[i],blend=d.view==='blend',overview=d.view==='overview';
+    const p=d.plan,i=d.side,k=p.kettles[i],mash=d.view==='mash',blend=d.view==='blend',overview=d.view==='overview';
     const actions=bar.querySelector('div');
     actions.append($('#brew'));
     $('#calc').style.display='none';
-    main.querySelector('.top').style.display=overview||blend?'none':'';
-    $('#radars').style.display=overview||blend?'none':'';
+    main.querySelector('.top').style.display=overview||blend||mash?'none':'';
+    $('#radars').style.display=overview||blend||mash?'none':'';
     $('#courses').style.display=overview?'':'none';
     if(overview){
       main.querySelector('.grid').style.display='none';
       bar.after($('#courses'));
       $('#courses').style.margin='10px 12px';
     }
+    if(mash){
+      main.querySelector('.grid > .col:first-child').style.display='none';
+      main.querySelector('.grid > .col:last-child').style.width='100%';
+    }
     for(const panel of main.querySelectorAll('.grid > .col > .panel')){
       const recipePanel=panel.id==='wmin'||!!panel.querySelector('#sum-malts,#wtab');
-      const showPanel=panel.classList.contains('palp')||recipePanel===blend;
+      const showPanel=mash?panel.classList.contains('palp'):recipePanel===blend;
       if(!showPanel)panel.style.display='none';
     }
     const names=[i?d.other:r,i?r:d.other];
@@ -297,29 +331,33 @@ const PgDesigner = (() => {
       return '<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" '+
         PartiGyle.numberAttrs(path,min,max)+' value="'+esc(data(obj)[key])+'"></label>';
     };
+    const selector='<label>Mash profile <select id="pgprofiles"><option value="">Custom</option></select></label> <small id="pgstatus"></small> <button id="pgrestore" hidden>Restore saved profile</button>';
     bar.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
-      ['overview','blend','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
-        (view==='overview'?'Overview':view==='blend'?'Recipe &amp; blend':'Wort '+view+' · '+hh(names[j-2].name))+'</button>').join('')+
-      '</div>'+(overview?'':blend?
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label>Mash profile <select id="pgprofiles"><option value="">Custom</option></select></label><label>Profile name <input id="pgschedule"></label><button id="pgstore">Save mash profile</button></div>'+
-      '<p>Profiles store mash steps, water volumes and extraction settings. Grain, salts and acids stay with this recipe.</p>'+
+      ['overview','mash','blend','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
+        (view==='overview'?'Overview':view==='mash'?'Mash':view==='blend'?'Recipe':'Wort '+view+' · '+hh(names[j-3].name))+'</button>').join('')+
+      '</div>'+(overview?'':mash?
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'+selector+'<label>Save as <input id="pgschedule"></label><button id="pgstore">Save mash profile</button></div>'+
+      '<p>Edits apply to this recipe only. Enter a new name to save a separate profile.</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 0">'+
       field('p','strike','Strike L',0.01)+field('p','yieldPct','Efficiency %',1,100)+field('p','retention','Grain absorption (L/kg)')+field('p','dead','Dead space L')+
       '</div><strong>Collect from the mash</strong><div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0">'+
-      field('collection','0','First runnings (L)',0.01)+field('collection','1','Second runnings (L)',0.01)+'</div><div id="pgcollection"></div>'+
-      '<h3>Distribute runnings</h3><p>First runnings go to A and second runnings to B. Enter how much to send to the other kettle.</p>'+
+      field('collection','0','First runnings (L)',0.01)+field('collection','1','Second runnings (L)',0.01)+'</div>':
+      blend?selector+' <button id="pgeditmash">Edit mash</button>'+profileSummary(mashProfile(r,p.schedule))+
+      '<div id="pgcollection"></div><h3>Distribute runnings</h3><p>First runnings go to A and second runnings to B. Enter how much to send to the other kettle.</p>'+
       '<div style="display:flex;gap:16px;flex-wrap:wrap">'+field('transfer','0','First to B (L)')+field('transfer','1','Second to A (L)')+'</div>'+
       '<details><summary>How the runnings are estimated</summary><p>The grain bill and efficiency determine total extract. The estimate assumes two well-mixed draws, accounting for strike water, grain absorption, dead space and sparging. No past readings are used.</p></details>':
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Kettle <input id="pglabel" value="'+esc(k.label)+'"></label>'+
       field('k','rate','Boil-off L/h')+field('k','loss','Loss L')+field('k','dilution','Dilution L')+'</div>')+
       '<div id="pgresult" role="status" style="padding:8px 0"></div><details '+(blend?'open':'hidden')+'><summary>Distribution and gravity projection</summary><div style="overflow:auto" id="pgmix"></div></details>');
-    if(blend){
+    if(mash||blend)profileControls(r,mash);
+    if(mash){
+      bar.querySelector('[data-pg="p.retention"]').title='Litres of water held by each kilogram of grain.';
+    }else if(blend){
+      $('#pgeditmash').onclick=()=>{selectView(r,'mash');save();conception()};
       if(S.kv.equip.waterAdj===false)bar.insertAdjacentHTML('beforeend','<p>Water adjustments are off. Enable them in Settings to edit recipe salts and acids.</p>');
       const instructions=bar.querySelector('#pgmix').closest('details');
       instructions.className='panel';
       instructions.style.padding='12px';
-      bar.querySelector('[data-pg="p.retention"]').title='Litres of water held by each kilogram of grain.';
-      profileControls(r);
     }
     else if(!overview){
       kettleControls(k);
@@ -359,6 +397,15 @@ const PgDesigner = (() => {
     const {pair,p,grist}=inputs(r),next=PartiGyle.draft(p,grist,lookup);
     if(r.pgDesign.view==='blend')$('#pgmix').innerHTML=PartiGyle.allocationHtml(p,grist,lookup);
     $('#brew').disabled=!!next.error;
+    if(['mash','blend'].includes(r.pgDesign.view)){
+      const status=profileStatus(r);
+      $('#pgstatus').textContent=status;
+      $('#pgrestore').hidden=status!=='Local changes';
+    }
+    if(r.pgDesign.view==='mash'){
+      $('#pgresult').textContent='';
+      return;
+    }
     if(r.pgDesign.view==='overview'){
       $('#pgresult').innerHTML=overviewHtml(r,pair,p,next);
       return;
@@ -384,5 +431,5 @@ const PgDesigner = (() => {
       const el=$('#w-'+key);if(el)el.textContent=Number.isFinite(+val)?vN(+val,2):'—';
     }
   }
-  return {proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,batches,brew};
+  return {settingsPanel,profileStatus,proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,batches,brew};
 })();

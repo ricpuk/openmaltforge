@@ -106,7 +106,7 @@ const PartiGyle = (() => {
     const available=p.collection.map(Number),[first,second]=available;
     result.available=available;
     if(!available.every(v=>v>0 && Number.isFinite(v)) || available.length!==2){
-      result.issue='Enter both collection volumes in Recipe & blend.';
+      result.issue='Enter both collection volumes in Mash.';
       return result;
     }
     if(!result.supply){

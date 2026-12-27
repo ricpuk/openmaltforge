@@ -70,14 +70,15 @@ assert.ok(designer.estimate(r).og<originalOG);
 
 // Exercise the Designer controls against a minimal document and fail the
 // server save once to verify rollback before a successful retry.
-const elements=new Map(),tabs=['A','B','blend','overview'].map(wort=>({dataset:{wort}}));
+const elements=new Map(),tabs=['A','B','blend','overview','mash'].map(wort=>({dataset:{wort}}));
+let markup;
 const element=()=>({style:{},firstChild:{},parentNode:{after(){}},add(){},setAttribute(){},
-  closest(){return this},before(){},after(){},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
+  closest(){return this},before(){},after(){},append(){},querySelector(){return this},insertAdjacentHTML(_,html){markup=html},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
 const select=s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)};
 let result='fail';
 Object.assign(context,{main:{prepend(){},querySelector:select,querySelectorAll:()=>[]},document:{createElement:element},
   $:select,esc:String,hh:String,tx:String,minCost:()=>({r:[]}),Option:class{},tLab:String,vN:String,brList:()=>state.brassins,save(){},conception(){},
-  alert(){},confirm:()=>true,READY:true,DB:true,PEND:false,brId:id,brToday:()=> '2027-01-03',
+  alert(){},notify(){},confirm:()=>true,READY:true,DB:true,PEND:false,brId:id,brToday:()=> '2027-01-03',
   brVerNext:()=>1,persist:async()=>result,show(){}});
 vm.runInNewContext('PartiGyle.open=()=>{}',context);
 designer.mount({});
@@ -94,6 +95,9 @@ assert.equal(select('#radars').style.display,'none');
 assert.match(select('#pgresult').textContent,/projected OG/);
 assert.equal(designer.fitVolumes,undefined);
 assert.equal(r.pgDesign.view,'blend');
+assert.match(markup,/data-wort="mash"/);
+assert.match(markup,/data-pg="transfer.0"/);
+assert.doesNotMatch(markup,/data-pg="collection|data-pg="p.strike|id="pgstore"/);
 const profile=designer.mashProfile(r,'Infusion');
 assert.ok(profile.steps.every(x=>!x.cold && x.role!=='boil'));
 r.mash[0].t=71;
@@ -129,6 +133,25 @@ assert.equal(r.pgDesign.name,'Shared recipe');
 assert.equal(reload.pgDesign.view,'overview');
 const panel=vm.runInNewContext(app.slice(app.indexOf('const mashPanel ='),app.indexOf('const fd = d =>',app.indexOf('const mashPanel =')))+'\nmashPanel',
  {S:state,ensureMash(){},tx:x=>x,tU:()=>'',esc:x=>x,tFld:x=>x});
+assert.equal(panel(),'');
+state.kv.equip.pgMashProfiles=[profile];
+assert.match(designer.settingsPanel(),/Infusion/);
+assert.equal(designer.profileStatus(r),'Saved profile');
+select('#pgeditmash').onclick();
+designer.prepare(r);designer.mount(r);designer.update(r);
+assert.equal(r.pgDesign.view,'mash');
+assert.match(markup,/data-pg="collection.0"/);
+assert.match(markup,/id="pgstore"/);
+assert.doesNotMatch(markup,/data-pg="transfer|Distribute runnings|pglabel/);
+const savedProfile=JSON.stringify(profile);
+r.pgDesign.plan.strike+=1;
+assert.equal(designer.profileStatus(r),'Local changes');
+assert.equal(JSON.stringify(profile),savedProfile);
+designer.update(r);
+assert.equal(select('#pgrestore').hidden,false);
+select('#pgrestore').onclick();
+assert.equal(designer.profileStatus(r),'Saved profile');
+assert.equal(r.pgDesign.plan.transfer.join(','),'1.2,3.4');
 assert.match(panel(),/Shared rests/);
 assert.doesNotMatch(panel(),/Ébullition|Fermentation/);
 tabs[1].onclick();
@@ -155,6 +178,20 @@ assert.equal(select('#courses').style.display,'');
 assert.equal(r.pgDesign.view,'overview');
 
 (async()=>{
+  designer.selectView(r,'mash');
+  designer.mount(r);
+  select('#pgschedule').value='Copy';
+  await select('#pgstore').onclick();
+  assert.equal(r.pgDesign.plan.schedule,'Infusion');
+  assert.equal(state.kv.equip.pgMashProfiles.length,1);
+  result='ok';
+  await select('#pgstore').onclick();
+  assert.equal(r.pgDesign.plan.schedule,'Copy');
+  assert.equal(state.kv.equip.pgMashProfiles.length,2);
+  assert.equal(JSON.stringify(profile),savedProfile);
+  assert.equal(state.kv.equip.pgMashProfiles[1].settings.transfer,undefined);
+  designer.selectView(r,'overview');
+  result='fail';
   const before=JSON.stringify(state);
   await designer.brew();
   assert.equal(JSON.stringify(state),before);

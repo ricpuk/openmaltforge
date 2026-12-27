@@ -2583,7 +2583,7 @@ function ratioWarn(o) {
 function spargeWarning(recipe,water) {
   if(recipe.pgDesign){
     const sparge=PgDesigner.proposal(recipe).a?.sparge;
-    return sparge<0?'⚠ Sparge water volume is negative. Reduce strike water or check both runnings volumes in Recipe & blend.':'';
+    return sparge<0?'⚠ Sparge water volume is negative. Reduce strike water or check both runnings volumes in Mash.':'';
   }
   return water.rinc<0?'⚠ Sparge water volume is negative. Check your mash ratio and dead space in Settings.':'';
 }
@@ -3902,7 +3902,7 @@ function params() {
     X = (k, i) => `<td><button class="x" data-dl="${k}" data-i="${i}" title="Supprimer">✕</button></td>`;
   main.innerHTML =
     `<div class="pg">` +
-    main.innerHTML +
+    main.innerHTML + PgDesigner.settingsPanel() +
     `<div class="col2">${procPanel()}${coefPanel()}${reglagesPanel()}${unitsPanel()}${logoPanel()}</div><div class="col2">${waterPanel()}<div class="panel"><h3>Besoins en électricité<button data-al="elec">＋</button></h3><table><tr><th>Désignation</th><th>Puissance (W)</th><th>Durée (min)</th><th>kWh</th><th>Coût (${cur()})</th><th></th></tr>${elecSync()
       .map(({ i, line }) => {
         const l = S.elec[i];
@@ -4847,13 +4847,14 @@ const mashPanel = () => {
   const tb = c =>
     `<table class="mtab"><tr><th>Étape</th><th>${tU()}</th><th>Min</th><th></th></tr>${S.kv.recipe.mash
       .map((r, i) =>
-        !!r.cold !== !!c || (view && !c && (view==="blend" ? r.role==="boil" : r.role!=="boil"))
+        !!r.cold !== !!c || (view && !c && (view==="mash" ? r.role==="boil" : r.role!=="boil"))
           ? ''
           : `<tr tabindex="-1"><td><input class="nm" readonly data-mi="${i}" data-mf="k" value="${esc(tx(r.k))}"></td>${['t', 'm'].map(f => `<td><input type="number" readonly min="0" step="1" data-mi="${i}" data-mf="${f}" value="${f === 't' ? tFld(r.t) : r[f]}"></td>`).join('')}<td class="pact"><button class="x" data-mm="${i}:-1" title="Monter">▲</button><button class="x" data-mm="${i}:1" title="Descendre">▼</button><button class="x" data-med="${i}" title="Modifier">✎</button><button class="x" data-mdel="${i}" title="Supprimer">✕</button></td></tr>`
       )
       .join('')}</table>`;
   const ph = (c, l) => `<h4>${l}<button data-madd="${c}" title="Ajouter une ligne">＋</button></h4>${tb(c === 'froid')}`;
-  if(view==='blend')return `<div class="panel palp"><h3>Mash schedule</h3>${ph('chaud','Shared rests and rinse')}</div>`;
+  if(view==='blend'||view==='overview')return '';
+  if(view==='mash')return `<div class="panel palp"><h3>Mash schedule</h3>${ph('chaud','Shared rests and rinse')}</div>`;
   if(view)return `<div class="panel palp"><h3>Wort ${view} · Boil and fermentation</h3>${tb(false)}${ph('froid','Fermentation')}</div>`;
   return `<div class="panel palp"><h3>Paliers</h3>${ph('chaud', 'Phase à chaud')}${ph('froid', 'Phase à froid')}</div>`;
 };
