@@ -252,6 +252,7 @@ const PgDesigner = (() => {
       }else $('#pgtype').selectedIndex=1;
     };
     if(!d)return;
+    $('#newrec').hidden=true;
     const p=d.plan,i=d.side,k=p.kettles[i],blend=d.view==='blend';
     const actions=bar.querySelector('div');
     actions.append($('#brew'));

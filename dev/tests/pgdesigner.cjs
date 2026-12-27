@@ -79,11 +79,15 @@ Object.assign(context,{main:{prepend(){},querySelector:select,querySelectorAll:(
   alert(){},confirm:()=>true,READY:true,DB:true,PEND:false,brId:id,brToday:()=> '2027-01-03',
   brVerNext:()=>1,persist:async()=>result,show(){}});
 vm.runInNewContext('PartiGyle.open=()=>{}',context);
+designer.mount({});
+assert.ok(!select('#newrec').hidden);
 designer.prepare(r);designer.mount(r);designer.update(r);
+assert.equal(select('#newrec').hidden,true);
 assert.match(select('#pgresult').textContent,/Short by/);
 assert.equal(select('#radars').style.display,'');
 tabs[2].onclick();
 designer.prepare(r);designer.mount(r);designer.update(r);
+assert.equal(select('#newrec').hidden,true);
 assert.equal(select('.top').style.display,'none');
 assert.equal(select('#radars').style.display,'none');
 assert.match(select('#pgresult').textContent,/L-points/);
