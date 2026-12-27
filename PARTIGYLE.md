@@ -37,6 +37,12 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 ## Reusable recipes
 
+Choose **+ New parti-gyle recipe** in Recipes or open `/recipes/new/parti-gyle`.
+Name the recipe and both beers, adjust the starter grain, mash and kettle
+settings and add hops and yeast. Save recipe creates the two library entries
+and their shared plan without creating any batches.
+
+
 Open Recipes and choose the parti-gyle above the library list. Each distinct
 pair of linked library recipes gets a draft from its latest linked brew.
 Save recipe stores an independent plan on the primary library entry under

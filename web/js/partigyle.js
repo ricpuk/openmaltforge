@@ -22,6 +22,7 @@ const PartiGyle = (() => {
     if (!Number.isFinite(target) || target <= 1) return null;
     if (isPair(recipe)) return target;
     if (recipe.bid || !recipe.id) return null;
+    if(recipe.pgComponent)return target;
     return batches.some(b => b.rid === recipe.id && isPair(b.recipe)) ? target : null;
   }
   function pairs(list) {
@@ -586,13 +587,45 @@ const PartiGyle = (() => {
     let i=0;
     return repeat(pair,p,'',()=> 'template-'+(++i),()=>0);
   }
+  function newPair(makeId,malt){
+    const pair=['A','B'].map((side,i)=>{
+      const name='Wort '+side;
+      return {id:side,rid:'r'+makeId(),vol:20,name,recipe:{
+        bid:side,name,ogT:i?1.035:1.060,malts:i?[]:[{n:malt,p:1000}],
+        hops:[],yeasts:[],water:[],mash:[
+          ...i?[]:[{k:'Mash',t:66,m:60,role:''},{k:'Rinçage / Recirculation',t:77,m:'',role:'rinse'}],
+          {k:'Ébullition',t:100,m:60,role:'boil'}]
+      }};
+    });
+    const plan=model(pair);
+    plan.strike=25;
+    plan.kettles.forEach((k,i)=>Object.assign(k,{rate:3,sourceSG:i?1.025:1.066}));
+    return template(pair,plan);
+  }
+  function components(pair,lookup,date){
+    const scaled=createPlan(pair,model(pair),lookup,date,()=>'',()=>0);
+    return scaled.map(({rid,name,vol,style,recipe:r})=>{
+      const recipe={id:rid,name,style,date,pgComponent:true,ogT:r.ogT,mash:r.mash,
+        water:r.water,sels:r.sels,stk:[],froid:1};
+      for(const key of ['malts','hops','yeasts','ings','conso']){
+        recipe[key]=r[key].map(({p,g,...row})=>({...row,g:p??''}));
+      }
+      return {id:rid,name,style,date,vol,recipe};
+    });
+  }
   function library(main){
     const items=parents(S.biblio,brList());
-    if(!items.length)return;
+
     const panel=document.createElement('div');
     panel.className='panel noprint';
     panel.style='margin:10px 12px;padding:12px';
     panel.innerHTML='<h3>Parti-gyle recipes</h3>';
+    const add=document.createElement('a');
+    add.href='/recipes/new/parti-gyle';
+    add.textContent='+ New parti-gyle recipe';
+    add.style='display:inline-block;background:#164f42;color:white;padding:10px 16px;border-radius:8px;font-weight:bold';
+    add.onclick=e=>{if(brewNavigation.plain(e))editParent()};
+    panel.append(add);
     for(const item of items){
       const link=document.createElement('a');
       link.href='/recipes/'+encodeURIComponent(item.owner.id)+'/pg~'+encodeURIComponent(item.second.id);
@@ -604,7 +637,9 @@ const PartiGyle = (() => {
     main.prepend(panel);
   }
   function editParent(id,secondary){
-    const item=parents(S.biblio,brList()).find(x=>x.owner.id===id && x.second.id===secondary);
+    const fresh=!id;
+    const malt=S.malts.find(m=>m.potentiel>0 && /pils/i.test(m.name)) || S.malts.find(m=>m.potentiel>0);
+    const item=fresh?{name:'',saved:{pair:newPair(brId,malt?.name||'')}}:parents(S.biblio,brList()).find(x=>x.owner.id===id && x.second.id===secondary);
     if(!item)return;
     const {saved}=item;
     const pair=saved?copy(saved.pair):template(item.pair,model(item.pair));
@@ -617,10 +652,15 @@ const PartiGyle = (() => {
     root.append(host);
     const ui=host.attachShadow({mode:'open'}), q=s=>ui.querySelector(s);
     const grid=(prefix,rows)=>'<div class="grid">'+fields(prefix,rows)+'</div>';
-    const ingredients=(i,key)=>pair[i].recipe[key].map((row,j)=>grid('pair.'+i+'.recipe.'+key+'.'+j+'.',
+    const ingredients=(i,key)=>'<div data-group="'+i+'.'+key+'">'+group(i,key)+'</div>';
+    const group=(i,key)=>pair[i].recipe[key].map((row,j)=>'<div>'+grid('pair.'+i+'.recipe.'+key+'.'+j+'.',
       [['n',key==='malts'?'Malt':key==='hops'?'Hop':'Yeast'],['p',key==='malts'?'Base g (ratio)':'Amount g',0,100000],
-       ...(key==='hops'?[['use','Use'],['t','Time min',0,10000]]:[])])).join('');
-    ui.innerHTML='<style>'+css+'</style><form><header><h1>Parti-gyle recipe</h1><button type="button" id="close">Close</button></header>'+
+       ...(key==='hops'?[['use','Use'],['t','Time min',0,10000]]:[])])+
+      '<button type="button" data-remove="'+j+'">Remove</button></div>').join('')+
+      '<button type="button" data-add>+ Add '+({malts:'malt',hops:'hop',yeasts:'yeast'})[key]+'</button>';
+    const lists=['malts','hops','yeasts'].map(key=>'<datalist id="catalog-'+key+'">'+
+      S[key].map(x=>'<option value="'+esc(x.name)+'"></option>').join('')+'</datalist>').join('');
+    ui.innerHTML='<style>'+css+'</style><form>'+lists+'<header><h1>'+(fresh?'New parti-gyle recipe':'Parti-gyle recipe')+'</h1><button type="button" id="close">Close</button></header>'+
       '<section>'+fields('',[['name','Recipe name']])+
       '<p>Litres and specific gravity. Grain weights scale to both targets. Brewing saves this recipe and starts two batches with blank readings.</p>'+
       '<output id="result" aria-live="polite"></output></section>'+
@@ -628,12 +668,16 @@ const PartiGyle = (() => {
         fields('pair.'+i+'.recipe.',[['name','Beer name']])+
         fields('p.kettles.'+i+'.',[['label','Equipment']])+
         grid('p.kettles.'+i+'.',[['litres','Fermenter L',0.01,5000],['target','Target OG',1.001,1.5],['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600],['loss','Loss L',0,500],['dilution','Dilution L',0,500]])+
-        '<details><summary>Hops and yeast</summary>'+ingredients(i,'hops')+ingredients(i,'yeasts')+'</details></section>').join('')+'</div>'+
+        '<details open><summary>Hops and yeast</summary>'+ingredients(i,'hops')+ingredients(i,'yeasts')+'</details></section>').join('')+'</div>'+
       '<section><h2>Shared grain and mash</h2>'+ingredients(0,'malts')+
       fields('p.',[['schedule','Mash schedule']])+
-      p.rests.map((_,i)=>grid('p.rests.'+i+'.',[['0','Rest '+(i+1)+' °C',0,100],['1','Time min',0,600],['2','Ramp °C',0,100],['3','Hold °C',0,100]])).join('')+
+      '<div id="rests">'+restRows()+'</div>'+
       grid('p.',[['strike','Strike L',0.01,5000],['yieldPct','Efficiency %',0.01,100],['retention','Retention L/kg',0,5],['dead','Dead space L',0,500],['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5]])+
       '<div id="allocation"></div></section><footer><span id="status" role="status"></span><button type="button" id="save">Save recipe</button><button type="button" class="primary" id="brew">Brew recipe</button></footer></form>';
+    function restRows(){
+      return p.rests.map((_,i)=>grid('p.rests.'+i+'.',[['0','Rest '+(i+1)+' °C',0,100],['1','Time min',0,600],['2','Ramp °C',0,100],['3','Hold °C',0,100]])+'<button type="button" data-rest="'+i+'">Remove rest</button>').join('')+
+        '<button type="button" id="addRest">+ Add rest</button>';
+    }
     let dirty=false,busy=false;
     const update=()=>{
       const proposal=draft(p,grist,lookup);
@@ -642,15 +686,47 @@ const PartiGyle = (() => {
       q('#allocation').innerHTML=allocationHtml(p,grist,lookup);
       q('#save').disabled=q('#brew').disabled=!!error;
     };
-    for(const el of ui.querySelectorAll('[data-path]')){
-      const path=el.dataset.path.split('.'),key=path.pop(),obj=path.reduce((v,k)=>v[k],data);
-      el.value=obj[key]??'';
-      el.required=!['2','3','t','use'].includes(key) && !(key==='p' && !el.dataset.path.includes('.malts.'));
-      el.oninput=()=>{
-        obj[key]=el.type==='number'?numeric(el.value):el.value;
-        dirty=true;q('#status').textContent='Unsaved changes';update();
-      };
+    function bind(scope){
+      for(const el of scope.querySelectorAll('[data-path]')){
+        const path=el.dataset.path.split('.'),key=path.pop(),obj=path.reduce((v,k)=>v[k],data);
+        if(key==='n')el.setAttribute('list','catalog-'+path[3]);
+        el.value=obj[key]??'';
+        el.required=!['2','3','t','use'].includes(key) && !(key==='p' && el.dataset.path.includes('.yeasts.'));
+        el.oninput=()=>{
+          obj[key]=el.type==='number'?numeric(el.value):el.value;
+          changed();
+        };
+      }
     }
+    function changed(){
+      dirty=true;q('#status').textContent='Unsaved changes';update();
+    }
+    bind(ui);
+    ui.onclick=e=>{
+      const btn=e.target.closest('button');
+      if(!btn)return;
+      const box=btn.closest('[data-group]');
+      if(box){
+        const [i,key]=box.dataset.group.split('.');
+        const rows=pair[i].recipe[key];
+        if(btn.hasAttribute('data-add'))rows.push(key==='hops'?{n:'',p:10,t:60,use:'Ébullition'}:{n:'',p:key==='malts'?1000:''});
+        else rows.splice(+btn.dataset.remove,1);
+        box.innerHTML=group(i,key);bind(box);changed();
+        if(btn.hasAttribute('data-add'))box.querySelectorAll('input[type=text]')[key==='hops'?(rows.length-1)*2:rows.length-1].focus();
+      }else if(btn.closest('#rests')){
+        const mash=pair[0].recipe.mash;
+        if(btn.id==='addRest'){
+          const idx=mash.findIndex(x=>x.role||x.cold);
+          mash.splice(idx<0?mash.length:idx,0,{k:'Mash',t:66,m:60,role:''});
+          p.rests.push([66,60,'','']);
+        }else{
+          const idx=+btn.dataset.rest;
+          mash.splice(mash.indexOf(restsOf(pair[0].recipe)[idx]),1);
+          p.rests.splice(idx,1);
+        }
+        q('#rests').innerHTML=restRows();bind(q('#rests'));changed();
+      }
+    };
     const leave=()=>!busy && (!dirty || confirm('Discard recipe changes?'));
     const close=follow=>{brewNavigation.closed(follow);root.close()};
     root.onclose=()=>root.remove();
@@ -662,12 +738,19 @@ const PartiGyle = (() => {
       for(const el of ui.querySelectorAll('input:invalid'))el.closest('details')?.setAttribute('open','');
       if(!q('form').reportValidity())return;
       if(!READY || !DB){q('#status').textContent='Database unavailable';return}
-      const owner=S.biblio.find(r=>r.id===id);
+      let additions=[];
+      if(fresh){
+        try{additions=components(template(pair,p),lookup,brToday())}
+        catch(err){q('#status').textContent=err.message;return}
+        [id,secondary]=additions.map(r=>r.id);
+      }
+      const owner=additions[0]||S.biblio.find(r=>r.id===id);
       if(!owner){q("#status").textContent="Reopen the library to refresh this recipe.";return}
       const previous=owner.pgParents,pending=PEND;
       let created=[];
       busy=true;host.inert=true;
       try{
+        S.biblio.push(...additions);
         const entry={secondary,name:data.name,pair:template(pair,p)};
         owner.pgParents=[...(previous||[]).filter(x=>x.secondary!==secondary),entry];
         if(brew){
@@ -677,6 +760,7 @@ const PartiGyle = (() => {
         PEND=true;
         if(await persist()!=='ok')throw Error('Save failed. Reload before retrying.');
       }catch(err){
+        for(const row of additions){const i=S.biblio.indexOf(row);if(i>=0)S.biblio.splice(i,1)}
         if(previous)owner.pgParents=previous;else delete owner.pgParents;
         for(const b of created){const i=brList().indexOf(b);if(i>=0)brList().splice(i,1)}
         PEND=pending;q('#status').textContent=err.message;return;
@@ -684,12 +768,13 @@ const PartiGyle = (() => {
       dirty=false;
       biblio();
       if(brew){close(true);show('brassins');open(created)}
+      else if(fresh)close(false);
       else q('#status').textContent='Recipe saved';
     }
     q('#save').onclick=()=>commit(false);
     q('#brew').onclick=()=>commit(true);
     update();root.showModal();
-    brewNavigation.opened({kind:'parent',id,secondary},()=>root.close(),leave);
+    brewNavigation.opened(fresh?{kind:'newParent'}:{kind:'parent',id,secondary},()=>root.close(),leave);
   }
   function choose(){
     const list=brList().filter(b=>!isPair(b.recipe) && !b.clos).reverse();
@@ -719,7 +804,7 @@ const PartiGyle = (() => {
   function mount(el,b){
     if(!b){
       const link=document.createElement('button');
-      link.textContent='+ Parti-gyle';
+      link.textContent='Link existing batches';
       link.style='margin:10px 12px;padding:8px 14px;cursor:pointer';
       link.onclick=()=>choose();
       el.prepend(link);
@@ -753,5 +838,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
+  return {newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
 })();

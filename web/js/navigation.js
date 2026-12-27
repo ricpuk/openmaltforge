@@ -22,6 +22,7 @@ const brewNavigation = (() => {
     return true;
   }
   function path({screen,batch,tool,layer}) {
+    if (layer?.kind === 'newParent') return '/recipes/new/parti-gyle';
     if (layer?.kind === 'parent') return recordPath('recipes',layer.id)+'/pg~'+encodeURIComponent(layer.secondary);
     if (layer?.kind === 'recipe') {
       const item = S.biblio.find(r => r.id === layer.id);
@@ -48,6 +49,7 @@ const brewNavigation = (() => {
       if (!brById(id)) return {screen:'brassins'};
       return {screen:['sheet','labels'].includes(suffix) ? suffix : 'brassin', batch:id};
     }
+    if (page === 'recipes' && id === 'new' && suffix === 'parti-gyle')return {screen:'biblio',layer:{kind:'newParent'}};
     if (page === 'recipes' && id && suffix?.startsWith('pg~'))
       return {screen:'biblio',layer:{kind:'parent',id,secondary:suffix.slice(3)}};
     if (page === 'recipes' && id)
@@ -101,7 +103,8 @@ const brewNavigation = (() => {
     }
   }
   function reopen(layer) {
-    if (layer.kind === 'parent') PartiGyle.editParent(layer.id,layer.secondary);
+    if (layer.kind === 'newParent') PartiGyle.editParent();
+    else if (layer.kind === 'parent') PartiGyle.editParent(layer.id,layer.secondary);
     else if (layer.kind === 'recipe') {
       const i = S.biblio.findIndex(r => r.id === layer.id);
       if (i >= 0) rvOpen(i);
