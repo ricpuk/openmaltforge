@@ -405,7 +405,7 @@ const PartiGyle = (() => {
           ['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600]])+'</div>').join('')+'</div>'+
       '<h3>Shared assumptions</h3><p>Expected runnings SG starts from the original readings when available. Change it for the next mash.</p>'+
       grid('',[['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5],
-        ['yieldPct','Mash efficiency %',0.01,100],['retention','Grain retention L/kg',0,5],['dead','Mash dead space L',0,500],['strike','Strike L',0,5000]])+
+        ['yieldPct','Mash efficiency %',0.01,100],['retention','Grain absorption (L/kg)',0,5],['dead','Mash dead space L',0,500],['strike','Strike L',0,5000]])+
       '</details><details><summary>Grain weights, blend and collection instructions</summary>'+
       '<div id="allocation"></div></details></section>'+
       '<section><small>SHARED MASH</small><h2>'+fmt(grain,2)+' kg grist</h2><p>'+malt.map(x=>esc(x.n)+' '+esc((x.p??x.g)/1000)+' kg').join(' · ')+'</p>'+
@@ -427,6 +427,7 @@ const PartiGyle = (() => {
     const ui=host.attachShadow({mode:'open'});
     ui.innerHTML='<style>'+css+'</style>'+render(pair,p,preview);
     const q=s=>ui.querySelector(s), status=q('#status');
+    q('[data-path="retention"]').title='Litres of water held by each kilogram of grain.';
     const lookup=name=>preview?catalog[name]:find('malts',name);
     let dirty=false,busy=false,otherEdits=false;
     const locked=pair.some(b=>b.clos);

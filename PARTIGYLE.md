@@ -41,15 +41,17 @@ Open /designer and select **Recipe type → Parti-gyle** to use the current
 recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
 Saved recipes reopen on **Shared mash**. Edit the grain bill, rests,
 rinse and water there. **Save mash profile** stores a named copy of the
-hot steps, strike volume, retention, dead space, efficiency and expected
-runnings gravities for use across recipes. Loading a profile leaves grain
-weights and both wort schedules unchanged.
+hot steps, strike volume, grain absorption, dead space and efficiency.
+The two fermenter volumes and the gravities of the first and second runnings
+belong to the recipe. Loading an older profile ignores its gravity values.
+The blend estimate requires the runnings gravities as well as both volumes.
+Changing a mash profile leaves grain weights and both wort schedules unchanged.
 
 Use **Wort A** and **Wort B** for separate names, volumes, targets, hops,
 yeast, boil and fermentation. The optional kettle
 selector reuses saved boil-off, dilution and loss settings by kettle name.
 
-Check efficiency and runnings gravities under shared extraction settings.
+Check efficiency under Shared mash and runnings gravities under Blend assumptions.
 The current grain estimate assumes the target blend proportions and final
 volumes. **Scale grain** fits the grain weights to both targets. The model
 assumes grain supplies the extract. Check sugar and extract additions manually.

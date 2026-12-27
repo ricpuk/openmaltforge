@@ -143,8 +143,7 @@ const PgDesigner = (() => {
   function mashProfile(r,name){
     const p=r.pgDesign.plan;
     return clone({name,steps:r.mash.filter(step=>!local(step)),
-      settings:Object.fromEntries(settings.map(key=>[key,p[key]])),
-      runnings:p.kettles.map(k=>k.sourceSG)});
+      settings:Object.fromEntries(settings.map(key=>[key,p[key]]))});
   }
   function loadMash(r,profile){
     const p=r.pgDesign.plan;
@@ -152,7 +151,7 @@ const PgDesigner = (() => {
     Object.assign(p,profile.settings);
     p.schedule=profile.name;
     p.rests=profile.steps.filter(x=>!x.role).map(x=>[x.t,x.m,'','']);
-    profile.runnings.forEach((v,i)=>{p.kettles[i].sourceSG=v});
+    // Older profiles also stored runnings SG. Never overwrite recipe measurements or estimates.
   }
   function profileControls(r){
     const p=r.pgDesign.plan,select=$('#pgprofiles'),name=$('#pgschedule');
@@ -232,12 +231,20 @@ const PgDesigner = (() => {
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label>Mash profile <input id="pgschedule"></label><select id="pgprofiles"><option value="">Load saved profile</option></select><button id="pgstore">Save mash profile</button></div>'+
       '<p>Profiles reuse rests, strike water and extraction settings. This recipe keeps its grain bill.</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 0">'+
-      field('p','strike','Strike L',0.01)+field('p','yieldPct','Efficiency %',1,100)+field('p','retention','Retention L/kg')+field('p','dead','Dead space L')+
-      field('0','sourceSG','First SG',1,1.5)+field('1','sourceSG','Second SG',1,1.5)+'</div>':
+      field('p','strike','Strike L',0.01)+field('p','yieldPct','Efficiency %',1,100)+field('p','retention','Grain absorption (L/kg)')+field('p','dead','Dead space L')+
+      '</div><hr><strong>Recipe volumes</strong>'+
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0">'+
+      field('0','litres','Wort A · fermenter (L)',0.01)+field('1','litres','Wort B · fermenter (L)',0.01)+'</div>'+
+      '<div id="pgcollection"></div><details><summary>Blend assumptions for this recipe</summary>'+
+      '<p>These are the gravities before blending. Use readings from a similar mash to estimate how much to collect. Set each beer’s target OG on its wort tab.</p>'+
+      field('0','sourceSG','First runnings SG',1,1.5)+' '+field('1','sourceSG','Second runnings SG',1,1.5)+'</details>':
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Kettle <input id="pglabel" value="'+esc(k.label)+'"></label>'+
       field('k','rate','Boil-off L/h')+field('k','loss','Loss L')+field('k','dilution','Dilution L')+'</div>')+
       '<div id="pgresult" role="status" style="padding:8px 0"></div><details '+(shared?'':'hidden')+'><summary>Grain weights and blending instructions</summary><div style="overflow:auto" id="pgmix"></div></details>');
-    if(shared)profileControls(r);
+    if(shared){
+      bar.querySelector('[data-pg="p.retention"]').title='Litres of water held by each kilogram of grain.';
+      profileControls(r);
+    }
     else kettleControls(k);
     bar.querySelectorAll('[data-wort]').forEach(btn=>btn.onclick=()=>{
       if(btn.dataset.wort===d.view)return;
@@ -246,6 +253,7 @@ const PgDesigner = (() => {
     bar.querySelectorAll('[data-pg]').forEach(el=>el.oninput=()=>{
       const [obj,key]=el.dataset.pg.split('.');
       (obj==='p'?p:obj==='k'?k:p.kettles[+obj])[key]=el.value===''?'':+el.value;
+      if(key==='litres' && +obj===d.side)S.kv.equip.vol=k.litres;
       refresh();save();
     });
   }
@@ -274,6 +282,10 @@ const PgDesigner = (() => {
     const {p,grist}=inputs(r),next=PartiGyle.draft(p,grist,lookup);
     $('#pgmix').innerHTML=PartiGyle.allocationHtml(p,grist,lookup);
     $('#brew').disabled=!!next.error;
+    if(r.pgDesign.view==='mash'){
+      $('#pgcollection').textContent=next.error?'': 'Pre-boil volumes · A '+next.a.rows[0].pre.toFixed(2)+' L / B '+next.a.rows[1].pre.toFixed(2)+
+        ' L · Collect '+next.a.collect[0].toFixed(2)+' L first runnings and '+next.a.collect[1].toFixed(2)+' L second runnings.';
+    }
     $('#pgresult').textContent=next.error||'After scaling · '+next.predicted.rows.map((v,i)=>
       (i?'B':'A')+' '+v.litres.toFixed(1)+' L at '+v.og.toFixed(3)).join('  /  ')+' · '+next.a.kg.toFixed(3)+' kg grain · '+next.plan.sparge+' L sparge';
     if(!next.error){

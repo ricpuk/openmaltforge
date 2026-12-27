@@ -126,7 +126,7 @@ function brNew() {
   const n = stockOut(b.recipe);
   brSync(b);
   brList().push(b);
-  notify('stock', '✔ Brassin ' + brNo(b).code + ' créé : ' + n + ' composant(s) déduit(s) du stock', 'ok');
+  notify('stock', '✔ Batch ' + brNo(b).code + ' created. Stock items deducted: ' + n, 'ok');
   saveNow();
   brUse(b);
   show('brassin');
@@ -152,7 +152,7 @@ function brNewVer() {
   brList().push(b);
   notify(
     'stock',
-    '✔ Brassin ' + brNo(b).code + ' — version ' + b.ver + ' créée : ' + n + ' composant(s) déduit(s) du stock',
+    '✔ Batch ' + brNo(b).code + ' — version ' + b.ver + ' created. Stock items deducted: ' + n,
     'ok'
   );
   saveNow();
@@ -451,7 +451,7 @@ function brFiche() {
   /* 1. identité */
   /* 6.16.38 : déroulé en cours (non arrêté, brassin non terminé) : le bouton y ramène */
   const enr = (BRRUN && BRRUN.b === b) || (b.statut !== 'fini' && b.run && b.run.w0 && !b.run.stop);
-  const id = `<div class="panel brid"><h3>${ic('fourquet')} Brassin ${hh(no.code)} — ${hh(R.name || 'Sans nom')}<span class="rt">${enr ? `<button id="brrun" data-enr="1" title="Revenir à la chronologie du brassin : le déroulé continue">${ic('timer')} Chronologie</button>` : `<button id="brrun" title="Lancer le brassin : déroulé de la courbe de température en temps réel">${ic('play')} Lancer le brassin</button>`}<button id="brnewv" title="Nouvelle version : nouveau brassin repris de celui-ci (stock déduit)">Nouvelle version</button><button id="brback" title="Revenir à la liste des brassins">☰ Brassins</button><button id="brsheet" title="Feuille de brassage du brassin">${ic('nsheet')} Feuille</button><button id="brlbl" title="Étiquettes du brassin">${ic('ntag')} Étiquettes</button></span></h3>
+  const id = `<div class="panel brid"><h3>${ic('fourquet')} Batch ${hh(no.code)} — ${hh(R.name || 'Sans nom')}<span class="rt">${enr ? `<button id="brrun" data-enr="1" title="Revenir à la chronologie du brassin : le déroulé continue">${ic('timer')} Chronologie</button>` : `<button id="brrun" title="Lancer le brassin : déroulé de la courbe de température en temps réel">${ic('play')} Lancer le brassin</button>`}<button id="brnewv" title="Nouvelle version : nouveau brassin repris de celui-ci (stock déduit)">Nouvelle version</button><button id="brback" title="Revenir à la liste des brassins">☰ Brassins</button><button id="brsheet" title="Feuille de brassage du brassin">${ic('nsheet')} Feuille</button><button id="brlbl" title="Étiquettes du brassin">${ic('ntag')} Étiquettes</button></span></h3>
 <div class="eq brid1"><label>N° de brassin<span class="pc">${hh(no.code)}</span></label><label>Version<input data-bk="ver" type="number" min="1" step="1" value="${+b.ver || 1}" autocomplete="off"></label><label>Recette d’origine<span class="pc">${hh(R.name || '-')}${R.style ? ' — ' + hh(R.style) : ''}</span></label><label>Statut<select data-bk="statut">${BRST.map(([v, l]) => `<option value="${v}"${b.statut === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>Date de brassage${brIn('data-bk="date"', R.date, { type: 'date' })}</label><label>Brasseur${brIn('data-bk="brasseur"', R.brasseur)}</label></div></div>`;
   /* 2. jour de brassage : ingrédients réellement utilisés */
   const KL = {
@@ -1403,7 +1403,7 @@ async function brRun(resume) {
   BRRUN.iv = setInterval(brRunTick, 200);
   brewNavigation.opened({kind:'timer'}, brRunHide);
 }
-/* 6.16.39 : lignes du journal d'un brassin pour les notes du rendu HTML (toujours en français) : temps prévu, étape, date et
+/* 6.16.39 : lignes du journal d'un brassin pour les notes du rendu HTML : temps prévu, étape, date et
    heure, mesures ; rien tant qu'aucune action ni mesure n'est enregistrée */
 function brJournal(R) {
   if (!R || !R.bid) return [];
@@ -1411,25 +1411,19 @@ function brJournal(R) {
     sg = x => x.g !== '' && x.g != null;
   if (!Object.keys(R.fait || {}).length && !Object.values(real).some(v => v) && !(R.prel || []).some(sg) && !Object.keys(R.jnotes || {}).length)
     return [];
-  const L0 = LANG;
-  LANG = 'fr';
-  try {
-    return brRunPlan(R).st.map(x => {
-      const p = x.p && (R.prel || []).find(y => y.id === x.p),
-        ms = p
-          ? sg(p)
-            ? ['Densité : ' + dF(p.g)]
-            : []
-          : (x.f || []).filter(([k]) => real[k]).map(([k, l]) => l + ' : ' + real[k]),
-        t = (R.fait || {})[x.id],
-        nt = String((R.jnotes || {})[x.id] || '')
-          .replace(/\s+/g, ' ')
-          .trim();
-      return [brHms(x.s) + ' — ' + x.l, t ? 'fait le ' + brFaitT(t) : '', ms.join(', '), nt].filter(Boolean).join(' — ');
-    });
-  } finally {
-    LANG = L0;
-  }
+  return brRunPlan(R).st.map(x => {
+    const p = x.p && (R.prel || []).find(y => y.id === x.p),
+      ms = p
+        ? sg(p)
+          ? ['Gravity: ' + dF(p.g)]
+          : []
+        : (x.f || []).filter(([k]) => real[k]).map(([k, l]) => l + ' : ' + real[k]),
+      t = (R.fait || {})[x.id],
+      nt = String((R.jnotes || {})[x.id] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return [brHms(x.s) + ' — ' + x.l, t ? 'completed on ' + brFaitT(t) : '', ms.join(', '), nt].filter(Boolean).join(' — ');
+  });
 }
 /* HTML enregistré de la recette d'un brassin, refait quand le déroulé se termine ou s'arrête */
 function brHtmlUpd(b) {

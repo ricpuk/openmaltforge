@@ -1361,15 +1361,17 @@ function bxPdfDoc(b) {
     P = withRec(b, () => sheetPdfParts(sheetData())),
     box = document.createElement('div');
   box.innerHTML = P.head + P.blocks.join('') + P.run.split('§n§/§N§').join('2/2');
+  trTree(box);
   if (typeof icoTree === 'function') icoTree(box); /* caractères ✔ 🍺… → icônes, comme à l'écran */
   const ico = t => {
       const d = document.createElement('div');
       d.innerHTML = t;
+      trTree(d);
       if (typeof icoTree === 'function') icoTree(d);
       return d.innerHTML;
     },
     tpl = JSON.stringify({ run: ico(P.run), foot: ico(P.foot) }).replace(/</g, '\\u003c');
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${h(b.name)}</title><link rel="stylesheet" href="/css/openmaltforge.css"><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${h(b.name)}</title><link rel="stylesheet" href="/css/openmaltforge.css"><style>
 ${bxPdfFonts()}
 @page{size:A4 portrait;margin:0}
 html,body{margin:0;padding:0;background:#fff!important}

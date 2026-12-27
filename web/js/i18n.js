@@ -1,21 +1,49 @@
-/* Internationalisation : le texte source est le français ; les traductions (en, es, it, pt) sont stockées dans la table « traductions » de la base.
-   Un traducteur DOM remplace les textes (et title / placeholder / alt / aria-label) selon la langue choisie dans Paramètres. */
-const LANGS = [
-    ['fr', 'Français'],
-    ['en', 'English'],
-    ['es', 'Español'],
-    ['it', 'Italiano'],
-    ['pt', 'Português']
-  ],
-  LOCS = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', it: 'it-IT', pt: 'pt-PT' };
-/* 6.14.13 : installation neuve (aucune langue choisie) en anglais */
-let LANG = 'en';
-try {
-  LANG = localStorage.getItem('bc_lang') || 'en';
-} catch (e) {}
-if (!LANGS.some(l => l[0] === LANG)) LANG = 'en';
+// English UI. Keep database translation arrays and brewing identifiers intact.
+const LOCS = {en:'en-GB'};
+const LANG = 'en';
+const EN_COPY = {
+  'Épice':'Spice','Herbe':'Herb','Agrume':'Citrus','Clarifiant':'Finings','Sel de brassage':'Brewing salt',
+  'Sel minéral':'Mineral salt','osmosée':'Reverse osmosis', "Fin d'ébullition":'End of boil',
+  "{} min fin d'ébullition":'{} min before the end of the boil','Resucrage (g/L)':'Priming sugar (g/L)',
+  'Sucre total (g)':'Total sugar (g)','Estimation ({*})':'Estimate ({*})','Litre':'Litre',
+  'prévu {} %':'planned {} %','prévu {} L':'planned {} L','prévue {}':'planned {}',
+  'DI / DF réalisées':'Actual OG / FG','Écart de DI':'OG difference','DI réalisée':'Actual OG',
+  'DF réalisée':'Actual FG','ABV réalisé':'Actual ABV','Rendement réalisé %':'Actual efficiency %',
+  'Atténuation apparente réalisée':'Actual apparent attenuation','Rendement global réalisé':'Actual brewhouse efficiency',
+  'Rendement d’empâtage réalisé':'Actual mash efficiency','Écart de volume (fermenteur)':'Fermenter volume difference',
+  'Conception':'Designer','Bibliothèque':'Recipes','Recettes':'Recipes','Brassins':'Batches',
+  'Base actuelle':'Current database','Emplacement':'Location','Erreur':'Error','hors base':'Not in the database',
+  'Ex. : Brasserie {}':'Example: Brewery {}','Absorption des drêches (L/kg)':'Grain absorption (L/kg)',
+  'Absorption des drêches = poids des malts × absorption (L/kg).':'Water absorbed by grain = grain weight × grain absorption (L/kg).',
+  'Chauffe initiale':'Initial heating','Chauffe cuve':'Kettle heating','Perte':'Loss','Pertes':'Losses',
+  'Ajout':'Addition','Nouveau style':'New style','Nouveau':'New','Sachets':'Packs','sachet(s)':'packs',
+  'Palier':'Rest','Ebulition':'Boil','Ébullition':'Boil','Moût':'Wort','Jours':'Days','Réalisé':'Actual',
+  'Prélèvement':'Sample','réel':'actual','Fermentation primaire':'Primary fermentation',
+  'Fermentation secondaire':'Secondary fermentation','Fermentation tertiaire':'Tertiary fermentation',
+  'Trempage des grains':'Steeping grains','Équipement d’origine':'Original equipment',
+  'Brassin {}#{}':'Batch {}#{}','Brassin {}':'Batch {}','Densités à {} °C':'Gravity readings at {} °C',
+  'Réduire':'Reduce','Augmenter':'Increase','(par défaut)':'(default)','(unités)':'(units)',
+  'alcool mesuré':'Measured alcohol','Valeurs mesurées':'Measured values','Notes de dégustation':'Tasting notes',
+  'Température de garde':'Conditioning temperature','Embouteillée le {*}':'Bottled on {*}',
+  'DI cible non atteinte : les sucres sont à {}.':'Target OG not reached. Sugar quantity is zero.',
+  'DI cible non atteinte : les malts sont à {}.':'Target OG not reached. Grain quantity is zero.',
+  'Maximum autorisé':'Maximum allowed','Journal du brassin':'Batch log','PARAMETRES':'SETTINGS',
+  'PROFIL AROMATIQUE':'AROMA PROFILE','ANALYSE ORGANOLEPTIQUE':'SENSORY ANALYSIS',
+  'Brassin réalisé (embouteillage)':'Bottled on','Atténuation selon la T° d’empâtage':'Attenuation based on mash temperature',
+  'Moût dans le fermenteur':'Wort in fermenter','DI (densité initiale visée)':'Target original gravity (OG)',
+  'DF (densité finale après refermentation en bouteilles)':'Final gravity after bottle conditioning (FG)',
+  'Ajout de sels':'Salt additions','pH d’empâtage sans acide':'Mash pH before acid additions','pH d’empâtage visé':'Target mash pH',
+  'Densité avec le sucre ajouté (resucrage)':'Gravity after priming','Densité finale après refermentation en bouteilles (DF)':'Final gravity after bottle conditioning (FG)',
+  'DENSITES':'GRAVITY','PROFIL DE L’EAU':'WATER PROFILE','COUTS':'COSTS','Aténuation':'Attenuation',
+  'Tps fermention (j)':'Fermentation (days)','Temps (Mn)':'Time (min)','Poid (kg)':'Weight (kg)',
+  'Poid (g)':'Weight (g)','Poid(g)':'Weight (g)','Poid(oz)':'Weight (oz)','Insertion':'Addition',
+  'NOTE TOTALE (/{})':'TOTAL SCORE (/{})','IBU/DI':'IBU/OG','Densité pre-ébullition (et après rinçage)':'Pre-boil gravity after sparging',
+  'Densité post-ébullition':'Post-boil gravity','Couleur ({*})':'Colour ({*})','Résiduel à {*}':'Residual CO₂ at {*}',
+  'Température ({*})':'Temperature ({*})','Empâtage Palier {}':'Mash rest {}','Palier de saccharification':'Saccharification rest',
+  'Sels ajoutés ({*})':'Salt additions ({*})','(paliers d’empâtage › Ébullition)':'(mash schedule › boil)'
+};
 const NUMRE = /\d+(?:[.,]\d+)*/g,
-  TXC = {};
+  TXC = Object.create(null);
 let TXD = null;
 const i18nDict = () => Object.assign({}, I18N_SEED, (typeof S !== 'undefined' && S && S.i18n) || {});
 /* traductions corrigées après coup : remplacées aussi dans les bases existantes (5.0.1 : maltier ≠ « malty ») */
@@ -33,13 +61,13 @@ function i18nMerge() {
   return n;
 }
 function i18nCompile() {
-  const li = LANGS.findIndex(l => l[0] === LANG) - 1,
-    d = i18nDict(),
+  const li = 0, // English is the first column of every translation row.
+    d = {...i18nDict(), ...Object.fromEntries(Object.entries(EN_COPY).map(([k,v])=>[k,[v]]))},
     ex = new Map(),
     ci = new Map(),
     pats = [];
   for (const k in d) {
-    const v = d[k][li];
+    const v = d[k]?.[li] || I18N_SEED[k]?.[li];
     if (!v) continue;
     if (k.includes('{*}')) {
       const re = new RegExp(
@@ -81,6 +109,7 @@ function i18nT(s) {
 }
 function T1(s) {
   const D = TXD;
+  if(D.ex.has(s))return D.ex.get(s);
   /* 6.15.1 : texte en °F (unité choisie) traduit par la clé en °C */
   if (s.includes('°F')) {
     const r = i18nT(s.replace(/°F/g, '°C'));
@@ -169,7 +198,7 @@ const i18nW = x => {
 };
 /* pour alert / confirm / prompt et les messages construits en JS */
 const tx = s => {
-  if (LANG === 'fr' || s == null) return s;
+  if (s == null) return s;
   s = String(s);
   const r = i18nT(s.trim());
   return r === null ? s : r;
@@ -193,7 +222,7 @@ function trText(n) {
     n.__t = undefined;
   }
   let out = o;
-  if (LANG !== 'fr') {
+  {
     const core = o.trim();
     if (core) {
       const r = i18nT(core.replace(/\s+/g, ' '));
@@ -207,6 +236,8 @@ function trText(n) {
 }
 function trAttrs(e) {
   if (!e.getAttribute || skipEl(e, 1)) return;
+  // Translating the label must never change the value submitted by a select.
+  if(e.tagName==='OPTION' && !e.hasAttribute('value'))e.value=e.textContent;
   for (const a of TATTR) {
     const cur = e.getAttribute(a);
     if (cur === null) continue;
@@ -219,7 +250,7 @@ function trAttrs(e) {
       st[a] = { o, t: undefined };
     }
     let out = o;
-    if (LANG !== 'fr' && o.trim()) {
+    if (o.trim()) {
       const r = i18nT(o.trim().replace(/\s+/g, ' '));
       if (r !== null) out = r;
     }
@@ -251,22 +282,11 @@ function i18nApply() {
   document.documentElement.lang = LANG;
   trTree(document.body);
 }
-function setLang(l) {
-  if (!LANGS.some(x => x[0] === l)) return;
-  document.__tr = 1;
-  LANG = l;
-  try {
-    localStorage.setItem('bc_lang', l);
-  } catch (e) {}
-  i18nCompile();
-  i18nApply();
-}
 let i18nMO = null;
 function i18nStart() {
   if (i18nMO || !document.body) return;
   i18nCompile();
   i18nMO = new MutationObserver(ms => {
-    if (LANG === 'fr' && !document.__tr) return;
     for (const m of ms) {
       if (m.type === 'characterData') trTree(m.target);
       else if (m.type === 'attributes') trAttrs(m.target);
@@ -293,20 +313,3 @@ function i18nStart() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', i18nStart);
 else i18nStart();
-/* ---- Paramètres : choix de la langue ---- */
-document.addEventListener('change', e => {
-  const t = e.target;
-  if (t && t.id === 'langsel') {
-    setLang(t.value);
-    if (typeof S !== 'undefined' && S.kv) {
-      S.kv.equip.lang = t.value;
-      save();
-    }
-    /* écran redessiné : noms d'étapes / de phases, paliers, cellules des bases… (valeurs de champs) dans la nouvelle langue */
-    if (typeof show === 'function' && typeof CURSCR !== 'undefined') {
-      const y = scrollY;
-      show(CURSCR);
-      scrollTo(0, y);
-    }
-  }
-});

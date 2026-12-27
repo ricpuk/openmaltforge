@@ -367,12 +367,12 @@ const defaults = () => ({
     coef: { 'First Wort': 1.1, Ébullition: 1, Whirlpool: 0.4, Hopstand: 0.3, 'Dry hop': 0 }
   },
   recipe: {
-    brasseur: 'Moi',
+    brasseur: 'Me',
     water: [{ n: 'Épernay', p: 100 }],
     sels: {},
     sucre: 7,
     tcarbo: 20,
-    name: 'Nouvelle recette',
+    name: 'New recipe',
     style: '21A American IPA',
     ogT: 1.06,
     ibuT: 40,
@@ -877,15 +877,9 @@ async function useState() {
   migrate();
   i18nMerge();
   lblRegFonts();
+  i18nCompile();
   if (htmlRefreshAll()) MIG = true;
-  {
-    const l = S.kv.equip.lang || LANG /* 6.14.13 : sans langue choisie, anglais (LANG, i18n.js) */;
-    if (l !== LANG) setLang(l);
-    else {
-      i18nCompile();
-      i18nApply();
-    }
-  }
+  i18nApply();
   READY = true;
   PST = 'ok';
   WHY = '';
@@ -929,7 +923,6 @@ const reglagesPanel = () => {
   ]
     .map(([v, l]) => `<option value="${v}"${(E.courAuto || '') === v ? ' selected' : ''}>${l}</option>`)
     .join('')}</select></div>
-<div class="rgrow"><span class="ul">Langue</span><select id="langsel">${LANGS.map(([c, n]) => `<option value="${c}"${c === LANG ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
 <div class="rgrow rgdb"><span class="ul"><b>Base de données :</b> <span id="dbinfo"${DBINFO ? ` title="${esc(DBINFO.t)}"` : ''}>${DBINFO ? DBINFO.h : 'Lecture du fichier…'}</span></span><span class="rgbtns"><button id="dbexp" title="Télécharger une copie de la base SQLite (état actuel, modifications non enregistrées comprises)">⬇ Exporter la base…</button><button id="dbchg" title="Remplacer la base par le contenu d’un autre fichier .sqlite (une copie de la base actuelle est conservée)">📂 Changer de base…</button><button id="dbnew" title="Créer une nouvelle base de données dans le dossier d’OpenMaltForge et l’ouvrir">＋ Créer une base de données…</button></span></div></div>`;
 };
 /* 6.14.8 : vue cartes de la Bibliothèque — sélecteur portrait / paysage (mémorisé) ; 6.14.9 : même sélecteur que le thème */
@@ -1075,7 +1068,7 @@ document.addEventListener('click', async e => {
     let fi = '';
     try {
       const i = await (await api('api/info')).json();
-      fi = `<tr><td>Taille</td><td>${Math.round(i.taille / 1024).toLocaleString('fr-FR')} Ko</td></tr><tr><td>Dernière modification</td><td>${esc(new Date(i.modifie).toLocaleString('fr-FR'))}</td></tr>`;
+      fi = `<tr><td>Taille</td><td>${Math.round(i.taille / 1024).toLocaleString('en-GB')} KB</td></tr><tr><td>Dernière modification</td><td>${esc(new Date(i.modifie).toLocaleString('en-GB'))}</td></tr>`;
     } catch (_) {}
     const cnt = [
       ['Recettes', S.biblio.length],
@@ -1742,7 +1735,7 @@ const CUN = { malts: 'kg', hops: 'g', yeasts: 'sachet(s)', ings: 'g', conso: 'un
   cQIn = (t, v) => (t === 'eaux' ? vIn(v) : t === 'malts' ? kIn(v) : t === 'hops' || t === 'ings' ? gIn(v) : v),
   CNM = { malts: 'Malts', hops: 'Houblons', yeasts: 'Levures', ings: 'Ingrédients', conso: 'Consommables', eaux: 'Eaux minérales' },
   CPR = { malts: 'prix_kg', hops: 'prix_g', yeasts: 'prix_sachet', ings: 'prix_g', conso: 'prix', eaux: 'prix_l' },
-  cfr = (v, d = 3) => (+v || 0).toLocaleString('fr-FR', { maximumFractionDigits: d });
+  cfr = (v, d = 3) => (+v || 0).toLocaleString('en-GB', { maximumFractionDigits: d });
 const courList = () => S.kv.equip.courses || (S.kv.equip.courses = []);
 const recKey = () => S.kv.recipe.id || S.kv.recipe.name || 'recette';
 const R0 = () => S.kv.recipe;
@@ -2054,7 +2047,7 @@ window.addEventListener('scroll', cinfoHide, true);
 /* feuille imprimable : même esprit que la fiche recette (verre, pastilles, tuiles chiffrées, cartes par rubrique), A4 */
 function coursesHtml() {
   const L = courList(),
-    dt = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    dt = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     kinds = Object.keys(CNM).filter(t => L.some(c => c.t === t)),
     tile = (l, v, u) => `<div class="k"><b>${v}</b>${u ? `<small>${u}</small>` : ''}<span>${l}</span></div>`,
     card = t => {
@@ -2067,7 +2060,7 @@ function coursesHtml() {
         .join('');
       return `<section><h3><i><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[{ malts: 'wheat', hops: 'leaf', yeasts: 'flask', ings: 'mortar', conso: 'box', eaux: 'droplet' }[t]] || ''}</svg></i>${CNM[t]}<em>${L.filter(c => c.t === t).length}</em></h3><table><tr><th></th><th>Article</th><th class="r">Quantité</th><th class="r">Estim.</th></tr>${rows}</table></section>`;
     };
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste de courses</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Liste de courses</title><style>
 @page{size:A4;margin:14mm}
 *{box-sizing:border-box}
 body{margin:0;font:13px/1.45 'Inter',sans-serif;color:#1d2733;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -2492,7 +2485,7 @@ const tbl = (k, title) => {
     if (k === 'malts' || k === 'hops')
       h += `<td><input class="rin pcin" type="number" min="0" step="0.1" ${a} data-f="p" value=""${PMODE[k] !== 'p' ? ' readonly' : ''}></td>`;
     if (k === 'hops')
-      h += `<td class="pc" id="al${i}"></td><td><select class="rin" ${a} data-f="use">${USES.map(u => `<option${u === r.use ? ' selected' : ''}>${u}</option>`).join('')}</select></td><td><input class="rin" type="number" min="0" step="1" ${a} data-f="t" value="${r.t}"></td><td><input class="rin" type="number" step="1" ${a} data-f="tw" value="${HOP_TW.includes(r.use) ? tFld(hopTw(r)) : ''}"${HOP_TW.includes(r.use) ? '' : ' disabled'}></td><td class="pc" id="ib${i}"></td>`;
+      h += `<td class="pc" id="al${i}"></td><td><select class="rin" ${a} data-f="use">${USES.map(u => `<option value="${esc(u)}"${u === r.use ? ' selected' : ''}>${u}</option>`).join('')}</select></td><td><input class="rin" type="number" min="0" step="1" ${a} data-f="t" value="${r.t}"></td><td><input class="rin" type="number" step="1" ${a} data-f="tw" value="${HOP_TW.includes(r.use) ? tFld(hopTw(r)) : ''}"${HOP_TW.includes(r.use) ? '' : ' disabled'}></td><td class="pc" id="ib${i}"></td>`;
     if (k === 'yeasts') h += `<td class="pc" id="ya${i}"></td><td class="pc" id="yf${i}"></td>`;
     h += `<td class="pc" id="cs-${k}-${i}"></td>`;
     h += `<td class="xc"><button class="cart" data-cart="${k}" data-i="${i}" hidden>🛒</button><button class="x" data-del="${k}" data-i="${i}" title="Supprimer">✕</button></td></tr>`;
@@ -2618,7 +2611,7 @@ function conception0() {
     const d = find('malts', m.n);
     if (d) m.n = labM(d);
   });
-  main.innerHTML = `<div class="top"><label>Recette<input data-r="name" value="${esc(R.name)}" style="width:220px"></label>
+  main.innerHTML = `<div class="top"><label>Recette<input data-r="name" value="${esc(R.name==="Nouvelle recette"?"New recipe":R.name)}" style="width:220px"></label>
 <label>Style<span class="fselr"><select data-r="style" class="ssel" hidden>${S.styles.some(s => s.name === R.style) ? '' : `<option selected>${hh(R.style)}</option>`}${S.styles.map(s => `<option${s.name === R.style ? ' selected' : ''}>${hh(s.name)}</option>`).join('')}</select><input class="sin" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" value="${esc(R.style || '')}" placeholder="Choisir ou saisir un style…" title="Liste déroulante ou saisie avec autocomplétion (3 lettres min.)"></span></label>
 <label>${tLab('Volume à embouteiller (L)')}<input type="number" min="0" step="${uGal() ? 'any' : '1'}" data-e="vol" value="${eFld('vol', S.kv.equip.vol)}"></label>
 <label>${tLab('Ratio d’empâtage (L/kg)')}<span class="rin2"><input type="number" min="0" step="${uGal() ? 'any' : '0.1'}" data-e="ratio" id="ratioro" value="${eFld('ratio', S.kv.equip.ratio)}"><span class="al" id="ratio-al" style="display:none">⚠</span></span></label>
@@ -2820,7 +2813,7 @@ const minRows = () =>
   minCost()
     .r.map(
       x =>
-        `<tr class="mr"><td><input class="nm rin" readonly tabindex="-1" value="${esc(MCO[x.k])} — auto"></td><td><input class="rin" type="number" readonly tabindex="-1" value="${gV(x.g).toFixed(uLb() ? 3 : 2)}"></td><td></td><td class="pc">${nf(x.c, 2)}</td><td></td></tr>`
+        `<tr class="mr"><td><input class="nm rin" readonly tabindex="-1" value="${esc(tx(MCO[x.k]))} — auto"></td><td><input class="rin" type="number" readonly tabindex="-1" value="${gV(x.g).toFixed(uLb() ? 3 : 2)}"></td><td></td><td class="pc">${nf(x.c, 2)}</td><td></td></tr>`
     )
     .join('');
 function mineralPanel() {
@@ -4384,7 +4377,7 @@ function procDens(pr, pts) {
   return out;
 }
 /* nom affiché d’une étape : la fermentation indique l’atténuation, le resucrage la quantité de sucre ;
-   t = traduction (tx à l’écran, aucune dans le HTML de la recette, qui reste en français) */
+   t = traduction des libellés à l’écran et dans le HTML */
 function procLabel(r, att, gs, t = s => s) {
   const n = t(r.n || '');
   if (r.k === 'ferm') return n + ' ' + t('(atténuation ' + nf(att * 100, 0) + ' %)');
@@ -4760,7 +4753,7 @@ document.addEventListener('click', e => {
 function docScreen() {
   const light = document.documentElement.classList.contains('light') || document.body.classList.contains('light');
   /* documentation dans la langue de l'interface (index.html = français, index.<langue>.html sinon) */
-  const f = LANG === 'fr' ? 'index.html' : 'index.' + LANG + '.html';
+  const f = 'index.en.html';
   main.innerHTML = `<iframe id="docf" class="docf" title="Documentation d’OpenMaltForge" src="/doc/${f}?v=${VER}${light ? '&theme=light' : ''}"></iframe>`;
 }
 /* Paliers, volumes, densités */
@@ -4978,8 +4971,8 @@ function htmlCode() {
     V = b.V,
     tm = R.malts.reduce((a, x) => a + (+x.g || 0), 0),
     y = R.yeasts.map(h => find('yeasts', h.n)),
-    td = (...a) => a.map(x => `<td>${x}</td>`).join(''),
-    th = (...a) => a.map(x => `<th>${x}</th>`).join(''),
+    td = (...a) => a.map((x,i) => `<td>${i===0 && typeof x==="string" && !x.includes("&") ? hh(tx(x)) : x}</td>`).join(''),
+    th = (...a) => a.map(x => `<th>${hh(tx(x))}</th>`).join(''),
     tr = (x, cl) => `    <tr${cl ? ` class='${cl}'` : ''}>${x}</tr>`,
     tb = (cl, rows) => [`  <table class="${cl}">`, ...rows, '  </table>'],
     PAL = [
@@ -5017,7 +5010,7 @@ function htmlCode() {
             gN(h.g, 1),
             nf(c.ibus[i], 1),
             d ? nf((d.alpha_min + d.alpha_max) / 2, 1) : '-',
-            h.use,
+            hh(tx(h.use)),
             h.t,
             HOP_TW.includes(h.use) ? tN(hopTw(h)) : '-'
           )
@@ -5026,7 +5019,7 @@ function htmlCode() {
     ]),
     '  <hr id="system-readmore">',
     ...tb('tabla-larga', [
-      tr('<th colspan="2">PARAMETRES</th>'),
+      tr('<th colspan="2">SETTINGS</th>'),
       tr(td('Date de brassage', fd(recDt(R).date))),
       tr(td('Style:', hh(R.style || '-'))),
       tr(td('Brassin réalisé (embouteillage):', recDt(R).embou ? fd(recDt(R).embou) : '-')),
@@ -5066,13 +5059,13 @@ function htmlCode() {
           ot = parseFloat(R.ogT),
           out = [];
         ensureProc().forEach((ph, p) => {
-          out.push(tr(`<td colspan="5"><b>${hh(ph.n || '-')}</b></td>`, 'sub'));
+          out.push(tr(`<td colspan="5"><b>${hh(tx(ph.n) || '-')}</b></td>`, 'sub'));
           pr.rows.forEach((x, j) => {
             if (x.ph !== p) return;
             out.push(
               tr(
                 td(
-                  hh(procLabel(x.r, dn.att, gs) || '-'),
+                  hh(procLabel(x.r, dn.att, gs, tx) || '-'),
                   x.l ? vN(x.l, 2) : '-',
                   x.a ? vN(x.a, 2) : '-',
                   vN(x.v, 2),
@@ -5123,7 +5116,7 @@ function htmlCode() {
         return [
           tr(td('pH d’empâtage sans acide', ph(P.ph0))),
           tr(td('pH d’empâtage visé', ph(P.ph))),
-          ...ACIDS.map(([k, n]) => tr(td(hh(n) + ' (ml)', P[k] > 0 ? nf(P[k], 1) : '-')))
+          ...ACIDS.map(([k, n]) => tr(td(hh(tx(n)) + ' (ml)', P[k] > 0 ? nf(P[k], 1) : '-')))
         ];
       })()
     ]),
@@ -5155,7 +5148,7 @@ function htmlCode() {
       )
     ]),
     ...tb('tabla-larga', [
-      tr('<th colspan="2">Embouteillage</th>'),
+      tr('<th colspan="2">Bottling</th>'),
       tr(td(tLab('Volume embouteillé (L)'), vN(b.o.vbot, 1))),
       tr(td(uGl() ? 'CO2 (g/L)' : 'CO2-vol', coN(co2res(co2T) + sg / 4))),
       tr(td('Résiduel à ' + tN(co2T) + ' ' + tU() + ' (' + coU() + ')', coN(co2res(co2T)))),
@@ -5177,7 +5170,7 @@ function htmlCode() {
             sc = ORG.filter(([k]) => O['s_' + k] !== undefined && O['s_' + k] !== ''),
             tot = sc.reduce((a, [k]) => a + (+O['s_' + k] || 0), 0);
           return tb('tabla-larga', [
-            tr('<th colspan="2">ANALYSE ORGANOLEPTIQUE</th>'),
+            tr('<th colspan="2">SENSORY ANALYSIS</th>'),
             tr(td('Date de dégustation', O.ddeg ? fd(O.ddeg) : '-')),
             tr(td('DI mesurée', di > 1 ? dF(di) : '-')),
             tr(td('DF mesurée', df > 0 ? dF(df) : '-')),
@@ -5198,11 +5191,11 @@ function htmlCode() {
       : []),
     "  <table class='invisible'>",
     tr(th('#', 'INGREDIENTS', uLb() ? 'Poid(oz)' : 'Poid(g)', 'Usage')),
-    ...(R.ings || []).filter(x => x.n).map((x, i) => tr(td('#' + (i + 1), hh(x.n), gN(x.g, 1), ingUse(x) || '-'))),
+    ...(R.ings || []).filter(x => x.n).map((x, i) => tr(td('#' + (i + 1), hh(x.n), gN(x.g, 1), hh(tx(ingUse(x))) || '-'))),
     ...(R.conso || [])
       .filter(x => x.n)
       .map((x, i) => tr(td('#' + ((R.ings || []).filter(z => z.n).length + i + 1), hh(x.n), nf(x.g, 1), '-'))),
-    ...minCost().r.map(x => tr(td('#min', hh(MCO[x.k]), gN(x.g, 2), '-'))),
+    ...minCost().r.map(x => tr(td('#min', hh(tx(MCO[x.k])), gN(x.g, 2), '-'))),
     '  </table>',
     ...(() => {
       const C = costs(),
@@ -5225,7 +5218,7 @@ function htmlCode() {
       ]);
     })(),
     ...tb('tabla-larga', [
-      tr('<th>PROFIL AROMATIQUE</th>'),
+      tr('<th>AROMA PROFILE</th>'),
       tr(
         `<td><img class="aromatique" src="images/images/brassins/brassin_${hh(R.name)
           .toLowerCase()
@@ -5242,7 +5235,7 @@ function htmlCode() {
           .filter(l => l.trim()),
         D = recDt(R),
         j = brJournal(D);
-      if (j.length) n.push('Journal du brassin ' + brewNo(D).code + ' :', ...j);
+      if (j.length) n.push('Batch log ' + brewNo(D).code + ' :', ...j);
       return n.length ? tb('tabla-larga', [tr('<th>NOTES</th>'), ...n.map(l => tr('<td>' + hh(l) + '</td>'))]) : [];
     })(),
     "  <div class='version'>",
@@ -5252,7 +5245,7 @@ function htmlCode() {
   ].join('\n');
 }
 /* le code HTML stocké pour chaque recette de la bibliothèque est recalculé quand le gabarit change (HTMLV) — jamais de liste de courses dedans */
-const HTMLV = 13; /* 6.16.41 : paliers de la phase à froid ; 6.16.39 : journal du brassin dans les notes (6.16.40 : avec les notes de chaque ligne) ; 6.16.16 : formules d'IBU / couleur, T° des houblons, atténuation selon l'empâtage, pH et acides, usage des ingrédients */
+const HTMLV = 14; /* 6.16.41 : paliers de la phase à froid ; 6.16.39 : journal du brassin dans les notes (6.16.40 : avec les notes de chaque ligne) ; 6.16.16 : formules d'IBU / couleur, T° des houblons, atténuation selon l'empâtage, pH et acides, usage des ingrédients */
 /* 6.16.16 : interrupteur « Générer le HTML de la recette » (E.htmlGen, absent = activé) : désactivé, plus de calcul du HTML
    ni d'écran HTML dans le menu ; les HTML déjà enregistrés restent */
 const htmlOn = () => !S.kv || S.kv.equip.htmlGen !== false;
@@ -5348,7 +5341,7 @@ function upsertRecipe() {
       style: source.style,
       date: R.date,
       vol: source.pgDesign?.plan.kettles[0].litres ?? S.kv.equip.vol,
-      brasseur: R.brasseur === undefined ? 'Moi' : R.brasseur,
+      brasseur: R.brasseur === undefined ? 'Me' : R.brasseur,
       ...(R.imp ? { imp: 1, est: R.impd && R.impd.est } : {}),
       recipe: JSON.parse(JSON.stringify(source))
     },
