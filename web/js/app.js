@@ -1415,11 +1415,7 @@ function compute() {
   };
 }
 async function adjust() {
-  if(S.kv.recipe.pgDesign){
-    const err=PgDesigner.scale(S.kv.recipe);
-    if(err)return alert(err);
-    save();conception();return;
-  }
+  if(S.kv.recipe.pgDesign)return;
   const R = S.kv.recipe,
     og = parseFloat(R.ogT),
     ib = parseFloat(R.ibuT);

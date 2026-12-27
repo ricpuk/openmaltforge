@@ -66,8 +66,8 @@ const PartiGyle = (() => {
     }
     return {before:sum(before),after:sum(after),blend};
   }
-  function efficiency(grist,lookup,total) {
-    if(!grist.length || !(total>0))return null;
+  function grainPotential(grist,lookup) {
+    if(!grist.length)return null;
     let potential=0;
     for(const malt of grist){
       const grams=+(malt.p??malt.g);
@@ -75,7 +75,11 @@ const PartiGyle = (() => {
       if(!(grams>0 && pointsPerKg>0))return null;
       potential+=grams*pointsPerKg/1000;
     }
-    return total*100/potential;
+    return potential;
+  }
+  function efficiency(grist,lookup,total) {
+    const potential=grainPotential(grist,lookup);
+    return potential && total>0 ? total*100/potential : null;
   }
   // The ordinary equipment calculator assumes a single kettle. For a linked
   // batch, read both targets from this pair, never from a previous brew.
@@ -85,7 +89,7 @@ const PartiGyle = (() => {
     if (!pair) return null;
     const p = model(pair);
     const i = pair[0].id === recipe.bid ? 0 : 1;
-    const plan = allocate(p, [], () => null);
+    const plan = allocate({...p,collection:null}, [], () => null);
     if (plan.error) return null;
     return {...plan.rows[i], litres:+p.kettles[i].litres,
       strike:i ? 0 : numeric(p.strike), sparge:i ? 0 : numeric(p.sparge),
@@ -93,9 +97,68 @@ const PartiGyle = (() => {
 
   }
 
+  // Cross-transfer litres are recipe inputs. The rest stays in its original kettle.
+  function project(p,grist,lookup,valid){
+    const potential=grainPotential(grist,lookup);
+    const result={manual:true};
+    if(potential && p.yieldPct>0 && p.yieldPct<=100)
+      result.supply=potential*p.yieldPct/100;
+    const available=p.collection.map(Number),[first,second]=available;
+    result.available=available;
+    if(!available.every(v=>v>0 && Number.isFinite(v)) || available.length!==2){
+      result.issue='Enter both collection volumes in Recipe & blend.';
+      return result;
+    }
+    if(!result.supply){
+      result.issue='Check the grain bill, malt potentials and mash efficiency.';
+      return result;
+    }
+    result.grams=grist.map(m=>+(m.p??m.g));
+    result.kg=result.grams.reduce((sum,g)=>sum+g,0)/1000;
+
+    if(![p.retention,p.dead,p.strike].every(x=>valid(x)) || !(p.strike>0)){
+      result.issue='Check strike water, grain absorption and dead space.';
+      return result;
+    }
+    // Two well-mixed collections. Wort retained after the first draw is
+    // diluted by the remaining sparge water. Normalise both concentrations
+    // against the extract actually recovered at the recipe efficiency.
+    const held=result.kg*p.retention + +p.dead;
+    result.water=first+second+held;
+    result.sparge=result.water-p.strike;
+    if(result.sparge<0){
+      result.issue='Strike water exceeds the total water needed for both collections.';
+      return result;
+    }
+    result.beforeFirst=Math.max(0,first+held-p.strike);
+    result.beforeSecond=result.sparge-result.beforeFirst;
+    const residual=Math.max(held,p.strike-first);
+    const dilution=residual/(second+held);
+    const firstPoints=result.supply/(first+second*dilution);
+    const strong=1+firstPoints/1000;
+    const weak=1+firstPoints*dilution/1000;
+    result.source=[strong,weak];
+    const [toB,toA]=p.transfer??[0,0];
+    if(!valid(toB)||!valid(toA)||toB>first||toA>second)
+      return {...result,issue:'Enter transfers between zero and the collected litres of each running.'};
+    const mix=[[first-toB,+toA],[+toB,second-toA]];
+    const rows=[];
+    for(const [i,k] of p.kettles.entries()){
+      const [strongL,weakL]=mix[i],pre=strongL+weakL;
+      const end=pre-k.rate*k.minutes/60,final=end + +k.dilution;
+      if(![k.rate,k.minutes,k.dilution,k.loss].every(x=>valid(x))||end<=0||final<=k.loss)
+        return {...result,issue:'Wort '+(i?'B':'A')+' needs enough wort to cover boil-off and losses.'};
+      const extract=firstPoints*(strongL+weakL*dilution);
+      rows.push({strong:strongL,weak:weakL,pre,end,final,extract,litres:final-k.loss,
+        preSG:1+extract/pre/1000,endSG:1+extract/end/1000,og:1+extract/final/1000});
+    }
+    return {...result,rows,total:result.supply,volume:first+second,collect:available};
+  }
+
   // Compare volumes at one temperature. Transfer loss is wort at final OG.
   function allocate(p, grist, lookup) {
     const valid = (x, min = 0) => numeric(x) !== '' && +x >= min;
+    if(p.collection)return project(p,grist,lookup,valid);
     const rows = [];
     for (const k of p.kettles) {
       if (!valid(k.target, 1.001) || !valid(k.litres, 0.01) ||
@@ -129,55 +192,6 @@ const PartiGyle = (() => {
       }
     }
     let [strong,weak] = p.kettles.map(k=>+k.sourceSG);
-    if(p.collection){
-      const available=p.collection.map(Number),[first,second]=available;
-      result.available=available;
-      if(!available.every(v=>v>0 && Number.isFinite(v)) || available.length!==2){
-        result.issue='Enter both collection volumes in Recipe & blend.';
-        return result;
-      }
-      if(!result.supply){
-        result.issue='Check the grain bill, malt potentials and mash efficiency.';
-        return result;
-      }
-      result.grams=grist.map(m=>+(m.p??m.g));
-      result.kg=result.grams.reduce((sum,g)=>sum+g,0)/1000;
-      result.scale=total/result.supply*(first+second)/volume;
-      if(![p.retention,p.dead,p.strike].every(x=>valid(x)) || !(p.strike>0)){
-        result.issue='Check strike water, grain absorption and dead space.';
-        return result;
-      }
-      // Two well-mixed collections. Wort retained after the first draw is
-      // diluted by the remaining sparge water. Normalise both concentrations
-      // against the extract actually recovered at the recipe efficiency.
-      const held=result.kg*p.retention + +p.dead;
-      result.water=first+second+held;
-      result.sparge=result.water-p.strike;
-      if(result.sparge<0){
-        result.issue='Strike water exceeds the total water needed for both collections.';
-        return result;
-      }
-      result.beforeFirst=Math.max(0,first+held-p.strike);
-      result.beforeSecond=result.sparge-result.beforeFirst;
-      const residual=Math.max(held,p.strike-first);
-      const dilution=residual/(second+held);
-      const firstPoints=result.supply/(first+second*dilution);
-      strong=1+firstPoints/1000;
-      weak=1+firstPoints*dilution/1000;
-      result.source=[strong,weak];
-      if(!(strong>weak)){
-        result.issue='No dilution between collections. Reduce strike water to produce two strengths.';
-        return result;
-      }
-      if(volume>first+second+0.00001){
-        result.issue='Short by '+(volume-first-second).toFixed(2)+' L before boiling. Reduce recipe volumes, increase dilution or collect more wort.';
-        return result;
-      }
-      if(total>result.supply+0.001){
-        result.issue='Short by '+(total-result.supply).toFixed(2)+' L-points. Increase grain or reduce the recipe targets.';
-        return result;
-      }
-    }
     if (!(strong > weak && weak >= 1)) {
       result.issue='Enter two expected runnings gravities with first runnings stronger than second.';
       return result;
@@ -191,18 +205,6 @@ const PartiGyle = (() => {
       row.weak = row.pre-row.strong;
     }
     result.collect = [rows[0].strong+rows[1].strong, rows[0].weak+rows[1].weak];
-    if(result.available){
-      result.left=result.available.map((v,i)=>v-result.collect[i]);
-      result.runningsStatus=result.left.map((v,i)=>{
-        const label=(i?'Second':'First')+' runnings · ';
-        if(Math.abs(v)<=0.0001)return label+'fully used';
-        const amount=Math.abs(v)<0.005?'under 0.01':Math.abs(v).toFixed(2);
-        return label+amount+' L '+(v<0?'short':'unused');
-      }).join(' / ');
-      if(result.left.some(v=>v < -0.0001))result.issue=result.runningsStatus+
-        '. Swapping runnings would change the target gravity.';
-      return result;
-    }
     if (p.kettles.every(k=>valid(k.initial,0.001))) {
       result.remaining = result.collect.map((litres,i)=>p.kettles[i].initial-litres);
       // Replace missing weak wort with an equal volume of strong wort plus
@@ -223,8 +225,14 @@ const PartiGyle = (() => {
     const a=allocate(p,grist,lookup);
     const warning = msg => '<p class="warn">'+msg+'</p>';
     if (a.error) return warning(a.error);
+    if(a.manual && a.issue)return warning(a.issue);
     const row=(label,fn)=>'<tr><th>'+label+'</th>'+a.rows.map((r,i)=>'<td>'+fn(r,i)+'</td>').join('')+'</tr>';
     const f=(v,d=2)=>fmt(v,d);
+    if(a.manual)return '<table><thead><tr><th>Distribution</th><th>Wort A</th><th>Wort B</th></tr></thead><tbody>'+
+      row('First runnings',r=>f(r.strong)+' L')+row('Second runnings',r=>f(r.weak)+' L')+
+      row('Pre-boil',r=>f(r.pre)+' L at '+f(r.preSG,3))+
+      row('Projected fermenter',r=>f(r.litres)+' L at <b>'+f(r.og,3)+'</b>')+
+      '</tbody></table><p>Sparge water · '+f(a.sparge)+' L. Add '+f(a.beforeFirst)+' L before the first draw and '+f(a.beforeSecond)+' L before the second.</p>';
     let html='<table><thead><tr><th>Plan</th><th>Wort A</th><th>Wort B</th></tr></thead><tbody>'+
       row('Extract · L-points',r=>f(r.extract,0)+' ('+f(100*r.extract/a.total,1)+'%)')+
       row('Collect after blending',r=>f(r.pre)+' L')+
@@ -234,13 +242,9 @@ const PartiGyle = (() => {
     if (!a.issue) html+=row('From first runnings',r=>f(r.strong)+' L')+
       row('From second runnings',r=>f(r.weak)+' L');
     html+='</tbody></table>';
-    if(a.source)html+='<p>Available · '+a.available.map((v,i)=>f(v)+' L at '+f(a.source[i],3)).join(' + ')+
-      ' · '+f(a.supply,1)+' L-points available / '+f(a.total,1)+' required.</p>';
-    if(a.source)html+='<p>After strike, add '+f(a.beforeFirst)+' L before collecting the first runnings and '+f(a.beforeSecond)+' L before the second. Mix thoroughly before each draw.</p>';
     if (a.issue) html+=warning(a.issue);
     else {
-      if(a.left)html+='<p>'+a.runningsStatus+'</p>';
-      else html+='<p><b>Collect separately</b> · '+f(a.collect[0])+' L first and '+f(a.collect[1])+
+      html+='<p><b>Collect separately</b> · '+f(a.collect[0])+' L first and '+f(a.collect[1])+
         ' L second. Split each collection between kettles as shown above.</p>';
       if (a.remaining) {
         const delta=a.remaining.map((v,i)=>(i?'Second':'First')+' '+f(Math.abs(v))+' L '+(v < -0.005?'short':'left'));
@@ -344,6 +348,10 @@ const PartiGyle = (() => {
     plan.split=plannedSplit(a);
     plan.exchange='';
     plan.kettles.forEach((k,i)=>{k.water=k.dilution;if(a.source)k.sourceSG=a.source[i]});
+    if(a.manual)plan.kettles.forEach((k,i)=>{
+      k.target=a.rows[i].og;
+      k.litres=a.rows[i].litres;
+    });
     const scaled=grist.map((m,i)=>({n:m.n,p:a.grams[i]}));
     const predicted=forecast(plan,scaled,lookup);
     if(!predicted)return {error:'Check the planned volumes and boil settings.'};
@@ -371,7 +379,7 @@ const PartiGyle = (() => {
     const {a,plan,error}=draft(p,pair[0].recipe.malts,lookup);
     if(error)throw Error(error);
     const out=repeat(pair,plan,date,makeId,version);
-    out.forEach((b,i)=>{b.vol=+p.kettles[i].litres});
+    out.forEach((b,i)=>{b.vol=+plan.kettles[i].litres});
     const r=out[0].recipe;
     if(r.malts.length!==a.grams.length)throw Error('Use planned grain entries only. Extra brewday grains are present.');
     r.malts.forEach((m,i)=>{m.p=a.grams[i]});
@@ -442,7 +450,7 @@ const PartiGyle = (() => {
   const fmt=(n,d=1)=>n==null || !Number.isFinite(n)?'—':n.toFixed(d);
   // A 0.01 minimum would anchor native spinners at 0.01, 0.11, etc.
   function numberAttrs(path,min,max){
-    const volume=/^(collection\.[01]|strike|retention|dead|actual|sparge|used|exchange|kettles\.[01]\.(litres|loss|dilution|rate|initial|water|real\.v_[a-z_]+))$/.test(path);
+    const volume=/^(collection\.[01]|transfer\.[01]|strike|retention|dead|actual|sparge|used|exchange|kettles\.[01]\.(litres|loss|dilution|rate|initial|water|real\.v_[a-z_]+))$/.test(path);
     return 'type="number" step="'+(volume?'0.1':'any')+'" min="'+(volume && min>0?0.1:min)+'" max="'+max+'"';
   }
   const fields=(prefix,rows)=>rows.map(([key,label,min,max])=>
@@ -480,11 +488,10 @@ const PartiGyle = (() => {
       '<div id="prediction" aria-live="polite"></div>'+
       (preview?'':'<button type="button" class="primary" id="scale">Create next brew</button>')+
       '<p>Both batches inherit the mash, equipment, hops and yeasts. Measurements start blank. The original brew and stock stay unchanged.</p>'+
-      '<details><summary>Adjust targets and assumptions</summary>'+
-      '<p>Set the volume reaching each fermenter. Loss is wort left behind after dilution. Use volumes at one temperature.</p>'+
+      '<details><summary>Runnings distribution and kettle settings</summary>'+
+      grid('',[['transfer.0','First to B (L)',0,5000],['transfer.1','Second to A (L)',0,5000]])+
       '<div class="pair">'+p.kettles.map((k,i)=>'<div><h3>'+ (i?'B · Secondary':'A · Primary')+'</h3>'+
-        grid('kettles.'+i+'.', [['litres','Fermenter L',0.01,5000],['target','Target OG',1.001,1.5],
-          ['loss','Transfer loss L',0,500],['dilution','Planned dilution L',0,500],
+        grid('kettles.'+i+'.', [['loss','Transfer loss L',0,500],['dilution','Planned dilution L',0,500],
           ['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600]])+'</div>').join('')+'</div>'+
       '<h3>Shared assumptions</h3>'+
       grid('',[['collection.0','First runnings L',0.01,5000],['collection.1','Second runnings L',0.01,5000]])+
@@ -505,6 +512,7 @@ const PartiGyle = (() => {
     if(!preview && (uPlato() || uGal()))return alert('Use litres and SG for the parti-gyle view.');
     const p=model(pair), root=document.createElement('dialog');
     p.collection=plannedCollections(p);
+    p.transfer??=[0,0];
     root.style='width:min(1120px,96vw);max-width:96vw;height:92dvh;max-height:92dvh;padding:0;border:0;border-radius:16px;background:#f3f2ec;color:#193e37;overflow:auto';
     document.body.append(root);
     const host=document.createElement('div');

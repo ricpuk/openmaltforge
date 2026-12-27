@@ -20,12 +20,12 @@ assert.equal(PartiGyle.metrics(plan.kettles[0]).abv.toFixed(2),'6.56');
 const plannerMarkup=PartiGyle.render(pair,plan,true);
 const control=key=>plannerMarkup.split('data-path="'+key+'"')[1].split('>')[0];
 for(const key of ['collection.0','collection.1','strike','sparge','actual','used','exchange','dead','retention',
-  'kettles.0.litres','kettles.1.dilution','kettles.1.loss','kettles.0.rate','kettles.0.initial','kettles.1.water',
+  'transfer.0','transfer.1','kettles.1.dilution','kettles.1.loss','kettles.0.rate','kettles.0.initial','kettles.1.water',
   'kettles.1.real.v_debeb','kettles.0.real.v_fineb','kettles.1.real.v_ferm']){
   assert.match(control(key),/step="0[.]1"/,key);
   assert.match(control(key),/min="0([.]1)?"/,key);
 }
-for(const key of ['kettles.0.target','yieldPct','kettles.1.ph','kettles.0.real.d_ferm'])
+for(const key of ['yieldPct','kettles.1.ph','kettles.0.real.d_ferm'])
   assert.match(control(key),/step="any"/,key);
 assert.match(PartiGyle.render(pair,plan,true),/Test &lt;brew>/);
 assert.equal(PartiGyle.efficiency(pair[0].recipe.malts,()=>({potentiel:300}),1200),80);
@@ -180,7 +180,7 @@ console.log('New recipe without existing batches, component records and first br
 // Two 20 L collections with 8 L retained after the first draw. 8 kg at
 // 300 L-points/kg and 75% supplies 1800 L-points (70 and 20 points).
 const fixed=PartiGyle.model(scratch);
-Object.assign(fixed,{collection:[20,20],yieldPct:75,strike:25,retention:1,dead:0});
+Object.assign(fixed,{collection:[20,20],transfer:[6,6],yieldPct:75,strike:25,retention:1,dead:0});
 fixed.kettles.forEach((k,i)=>Object.assign(k,{rate:0,loss:0,dilution:0,minutes:60,litres:20,target:i?1.035:1.055}));
 const fixedGrain=[{n:'test',p:8000}];
 const fixedPlan=()=>PartiGyle.draft(fixed,fixedGrain,potential);
@@ -193,29 +193,20 @@ close(exact.a.rows[0].weak,6);close(exact.a.rows[1].weak,14);
 close(exact.a.sparge,23);
 close(exact.predicted.rows[0].og,1.055);
 close(exact.predicted.rows[1].og,1.035);
-fixed.kettles[0].litres=21;
-assert.match(fixedPlan().error,/Short by 1.00 L before boiling/);
-fixed.kettles[0].litres=20;
-fixed.yieldPct=70;
-assert.match(fixedPlan().error,/L-points/);
-fixed.yieldPct=75;
-fixed.kettles[1].target=1.033;
-assert.match(fixedPlan().error,/Second runnings · 0.80 L short/);
-fixed.kettles[0].litres=17;
-fixed.kettles[1].target=1.032625;
-assert.ok(fixedPlan().error.includes('First runnings · 3.05 L unused / Second runnings · 0.05 L short'));
-fixed.kettles[1].target=1.03275;
-assert.equal(fixedPlan().error,undefined);
-assert.equal(fixedPlan().a.runningsStatus,'First runnings · 3.00 L unused / Second runnings · fully used');
-fixed.kettles[1].target=1.035;
-fixed.kettles.forEach(k=>k.litres=18);
-const partial=fixedPlan();
-close(partial.a.left[0],2);close(partial.a.left[1],2);
-close(partial.predicted.rows[1].litres,18);
-close(partial.predicted.rows[1].og,1.035);
-assert.equal(partial.a.grams[0],8000);
-console.log('Fixed collections, gravity balance, shortfalls and unused wort passed.');
-
+fixed.kettles.forEach(k=>Object.assign(k,{litres:18,target:1.120}));
+assert.deepEqual(fixedPlan().predicted,exact.predicted);
+fixed.transfer=[3.1,5.2];
+const manual=fixedPlan();
+close(manual.predicted.rows[0].litres,22.1);
+close(manual.predicted.rows[1].litres,17.9);
+close(manual.predicted.rows[0].og,1+(16.9*70+5.2*20)/22100);
+close(manual.predicted.rows.reduce((s,r)=>s+r.extract,0),1800);
+fixed.transfer=[21,0];
+assert.match(fixedPlan().error,/transfers/);
+fixed.transfer=[0,0];
+close(fixedPlan().predicted.rows[0].og,1.070);
+close(fixedPlan().predicted.rows[1].og,1.020);
+console.log('Manual distribution conserves extract and ignores target OG and volume.');
 close(exact.a.beforeFirst,3);
 close(exact.a.beforeSecond,20);
 fixed.strengthRatio=99;
