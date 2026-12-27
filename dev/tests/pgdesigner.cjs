@@ -13,6 +13,8 @@ const r=state.kv.recipe=designer.fromPair(lib.newPair(id,'base'),'Shared recipe'
 r.hops=[{n:'A hops',g:27,t:10}];
 r.yeasts=[{n:'A yeast',g:1}];
 r.name='Strong';
+r.sels={gypsum:4};
+r.acid={ph:5.3,lac:75};
 r.mash[0].t=64;
 designer.selectView(r,'B');
 assert.equal(r.mash[0].t,64);
@@ -47,6 +49,15 @@ assert.equal(a.recipe.mash.find(x=>x.cold).t,18);
 assert.equal(b.recipe.mash.find(x=>x.cold).t,22);
 assert.equal(b.recipe.mash.find(x=>x.role==='boil').m,45);
 assert.equal(b.recipe.malts.length,0);
+assert.equal(a.recipe.sels.gypsum,4);
+assert.equal(a.recipe.acid.ph,5.3);
+assert.equal(b.recipe.sels.gypsum,undefined);
+assert.equal(b.recipe.acid.ph,undefined);
+const legacy=JSON.parse(JSON.stringify(r));
+legacy.sels={gypsum:2};legacy.pgDesign.other.sels={gypsum:4};
+designer.prepare(legacy);
+assert.equal(legacy.sels.gypsum,4);
+assert.equal(designer.inputs(legacy).pair[1].recipe.sels.gypsum,2);
 assert.equal(lib.pairs([a,b]).length,1);
 assert.equal(lib.parents(state.biblio,[a,b]).length,0);
 assert.equal(a.recipe.pgDesign,undefined);
@@ -58,9 +69,9 @@ assert.equal(designer.estimate(r).og.toFixed(3),'1.019');
 
 // Exercise the Designer controls against a minimal document and fail the
 // server save once to verify rollback before a successful retry.
-const elements=new Map(),tabs=['A','B','mash'].map(wort=>({dataset:{wort}}));
+const elements=new Map(),tabs=['A','B','blend'].map(wort=>({dataset:{wort}}));
 const element=()=>({style:{},firstChild:{},parentNode:{after(){}},add(){},setAttribute(){},
-  closest(){return this},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
+  closest(){return this},before(){},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
 const select=s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)};
 let result='fail';
 Object.assign(context,{main:{prepend(){},querySelector:select,querySelectorAll:()=>[]},document:{createElement:element},
@@ -76,19 +87,25 @@ designer.prepare(r);designer.mount(r);designer.update(r);
 assert.equal(select('.top').style.display,'none');
 assert.equal(select('#radars').style.display,'none');
 assert.match(select('#pgresult').textContent,/L-points/);
-assert.equal(r.pgDesign.view,'mash');
+assert.equal(r.pgDesign.view,'blend');
 const profile=designer.mashProfile(r,'Infusion');
 assert.ok(profile.steps.every(x=>!x.cold && x.role!=='boil'));
 r.mash[0].t=71;
 const grain=r.malts[0].g;
 r.pgDesign.plan.collection[0]+=2;
 assert.equal(profile.runnings,undefined);
+assert.equal(profile.settings.acid,undefined);
+assert.equal(profile.settings.sels,undefined);
+assert.equal(r.sels.gypsum,4);
+assert.equal(r.acid.lac,75);
 const originalSG=r.pgDesign.plan.kettles.map(k=>k.sourceSG);
 const originalVolumes=r.pgDesign.plan.kettles.map(k=>k.litres);
 designer.loadMash(r,{...profile,runnings:[1.090,1.050]});
 assert.deepEqual(r.pgDesign.plan.kettles.map(k=>k.sourceSG),originalSG);
 assert.deepEqual(r.pgDesign.plan.kettles.map(k=>k.litres),originalVolumes);
 assert.equal(r.malts[0].g,grain);
+assert.equal(r.sels.gypsum,4);
+assert.equal(r.acid.ph,5.3);
 assert.equal(r.pgDesign.plan.collection[0],profile.settings.collection[0]);
 assert.notEqual(r.pgDesign.plan.collection,profile.settings.collection);
 assert.match(select('#pgcollection').textContent,/Total collection/);
@@ -99,7 +116,7 @@ assert.equal(r.pgDesign.other.name,'Small');
 assert.equal(r.pgDesign.other.mash.find(x=>x.cold).t,22);
 assert.equal(r.pgDesign.other.mash.find(x=>x.role==='boil').m,45);
 assert.equal(r.pgDesign.name,'Shared recipe');
-assert.equal(reload.pgDesign.view,'mash');
+assert.equal(reload.pgDesign.view,'blend');
 const panel=vm.runInNewContext(app.slice(app.indexOf('const mashPanel ='),app.indexOf('const fd = d =>',app.indexOf('const mashPanel =')))+'\nmashPanel',
  {S:state,ensureMash(){},tx:x=>x,tU:()=>'',esc:x=>x,tFld:x=>x});
 assert.match(panel(),/Shared rests/);

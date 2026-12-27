@@ -401,7 +401,7 @@ const PartiGyle = (() => {
     const out=pair.map(b=>{
       const id=makeId(), r=b.recipe;
       const recipe={id,bid:id,date,name:r.name,style:r.style||'',ogT:r.ogT,ibuT:r.ibuT,
-        mash:copy(r.mash),water:copy(r.water||[]),sels:copy(r.sels||{}),stk:[],froid:1,real:{}};
+        mash:copy(r.mash),water:copy(r.water||[]),sels:copy(r.sels||{}),acid:copy(r.acid||{}),stk:[],froid:1,real:{}};
       for(const key of ['malts','yeasts','hops','ings','conso']){
         recipe[key]=(r[key]||[]).filter(x=>!x.add).map(x=>{
           const row={n:x.n,g:'',p:x.p??x.g};
@@ -661,7 +661,7 @@ const PartiGyle = (() => {
     const scaled=createPlan(pair,model(pair),lookup,date,()=>'',()=>0);
     return scaled.map(({rid,name,vol,style,recipe:r})=>{
       const recipe={id:rid,name,style,date,pgComponent:true,ogT:r.ogT,mash:r.mash,
-        water:r.water,sels:r.sels,stk:[],froid:1};
+        water:r.water,sels:r.sels,acid:r.acid,stk:[],froid:1};
       for(const key of ['malts','hops','yeasts','ings','conso']){
         recipe[key]=r[key].map(({p,g,...row})=>({...row,g:p??''}));
       }

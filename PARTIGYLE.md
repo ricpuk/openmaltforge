@@ -39,7 +39,10 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 Open /designer and select **Recipe type → Parti-gyle** to use the current
 recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
-Saved recipes reopen on **Shared mash**. The profile stores mash rests,
+Saved recipes reopen on **Recipe & blend**. Select a mash profile there,
+edit the grain bill and water additions, and review the blend alongside them.
+Salts, water sources and acid settings belong to the recipe and are applied
+once to the shared mash. The profile stores mash rests,
 strike water, grain absorption, dead space, efficiency and the litres to
 collect as first and second runnings. Loading a profile leaves the recipe
 grain bill, fermenter targets and both wort schedules unchanged.

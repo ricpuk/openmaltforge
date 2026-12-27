@@ -29,6 +29,6 @@ const warning=vm.runInNewContext(app.slice(app.indexOf('function spargeWarning('
 assert.match(warning({},{rinc:-1}),/Sparge water volume is negative.*Settings/);
 assert.equal(warning({},{rinc:0}),'');
 assert.equal(warning({pgDesign:{},sparge:5},{rinc:-1}),'');
-assert.match(warning({pgDesign:{},sparge:-1},{rinc:3}),/Sparge water volume is negative.*Shared mash/);
+assert.match(warning({pgDesign:{},sparge:-1},{rinc:3}),/Sparge water volume is negative.*Recipe & blend/);
 assert.doesNotMatch(app,/Eau de rinçage négative/);
 console.log('Standard and parti-gyle sparge warnings passed.');
