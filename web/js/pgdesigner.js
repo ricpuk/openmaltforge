@@ -317,11 +317,10 @@ const PgDesigner = (() => {
     const ratio=$('#ratioro');ratio.closest('label').style.display='none';
     const volume=main.querySelector('[data-e="vol"]');
     volume.closest('label').firstChild.textContent=tLab('Fermenter (L)');
-    volume.step='any';
     main.querySelector('[data-r="name"]').closest('label').firstChild.textContent='Wort '+(i?'B':'A');
     $('#brew').setAttribute('aria-label','Brew both');
     $('#calc').setAttribute('aria-label','Scale grain');
-    const field=(obj,key,label,min=0,max=5000)=>'<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" type="number" step="any" min="'+min+'" max="'+max+'" value="'+esc((obj==='p'?p:obj==='k'?k:obj==='collection'?p.collection:p.kettles[+obj])[key])+'"></label>';
+    const field=(obj,key,label,min=0,max=5000)=>'<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" '+PartiGyle.numberAttrs(obj==='collection'?'collection.'+key:obj==='k'?'kettles.'+i+'.'+key:key,min,max)+' value="'+esc((obj==='p'?p:obj==='k'?k:obj==='collection'?p.collection:p.kettles[+obj])[key])+'"></label>';
     bar.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
       ['overview','blend','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
         (view==='overview'?'Overview':view==='blend'?'Recipe &amp; blend':'Wort '+view+' · '+hh(names[j-2].name))+'</button>').join('')+

@@ -17,6 +17,16 @@ assert.equal(PartiGyle.balance(plan).blend[1],1.03);
 assert.equal(PartiGyle.metrics(plan.kettles[0]).projected,1.06);
 assert.equal(PartiGyle.metrics(plan.kettles[1]).volume,22);
 assert.equal(PartiGyle.metrics(plan.kettles[0]).abv.toFixed(2),'6.56');
+const plannerMarkup=PartiGyle.render(pair,plan,true);
+const control=key=>plannerMarkup.split('data-path="'+key+'"')[1].split('>')[0];
+for(const key of ['collection.0','collection.1','strike','sparge','actual','used','exchange','dead','retention',
+  'kettles.0.litres','kettles.1.dilution','kettles.1.loss','kettles.0.rate','kettles.0.initial','kettles.1.water',
+  'kettles.1.real.v_debeb','kettles.0.real.v_fineb','kettles.1.real.v_ferm']){
+  assert.match(control(key),/step="0[.]1"/,key);
+  assert.match(control(key),/min="0([.]1)?"/,key);
+}
+for(const key of ['kettles.0.target','yieldPct','kettles.1.ph','kettles.0.real.d_ferm'])
+  assert.match(control(key),/step="any"/,key);
 assert.match(PartiGyle.render(pair,plan,true),/Test &lt;brew>/);
 assert.equal(PartiGyle.efficiency(pair[0].recipe.malts,()=>({potentiel:300}),1200),80);
 assert.equal(PartiGyle.efficiency(pair[0].recipe.malts,()=>undefined,1200),null);

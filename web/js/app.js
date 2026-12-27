@@ -2000,7 +2000,7 @@ function coursesBox() {
           .filter(([c]) => c.t === t)
           .map(
             ([c, i]) =>
-              `<tr><td>${esc(c.n)}</td><td class="cqc"><button class="cinfo" data-cinfo="${i}" aria-label="État du stock">${ic('info')}</button><input class="rin" type="number" min="0" step="any" data-cq="${i}" value="${cQ(t, c.q)}"><span class="cwarn" data-ci="${i}" hidden>⚠</span></td><td class="un">${cUn(t)}</td><td class="pc" id="cpx${i}">${nf(courPrice(c), 2)}</td><td class="xc"><button class="cart" tabindex="-1" aria-hidden="true" hidden>🛒</button><button class="x" data-cdel="${i}" title="Retirer de la liste">✕</button></td></tr>`
+              `<tr><td>${esc(c.n)}</td><td class="cqc"><button class="cinfo" data-cinfo="${i}" aria-label="État du stock">${ic('info')}</button><input class="rin" type="number" min="0" step="${t==='eaux' && !uGal()?'0.1':'any'}" data-cq="${i}" value="${cQ(t, c.q)}"><span class="cwarn" data-ci="${i}" hidden>⚠</span></td><td class="un">${cUn(t)}</td><td class="pc" id="cpx${i}">${nf(courPrice(c), 2)}</td><td class="xc"><button class="cart" tabindex="-1" aria-hidden="true" hidden>🛒</button><button class="x" data-cdel="${i}" title="Retirer de la liste">✕</button></td></tr>`
           )
           .join('')
     )
@@ -2643,7 +2643,7 @@ function conception0() {
   });
   main.innerHTML = `<div class="top"><label>Recette<input data-r="name" value="${esc(R.name==="Nouvelle recette"?"New recipe":R.name)}" style="width:220px"></label>
 <label>Style<span class="fselr"><select data-r="style" class="ssel" hidden>${S.styles.some(s => s.name === R.style) ? '' : `<option selected>${hh(R.style)}</option>`}${S.styles.map(s => `<option${s.name === R.style ? ' selected' : ''}>${hh(s.name)}</option>`).join('')}</select><input class="sin" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" value="${esc(R.style || '')}" placeholder="Choisir ou saisir un style…" title="Liste déroulante ou saisie avec autocomplétion (3 lettres min.)"></span></label>
-<label>${tLab('Volume à embouteiller (L)')}<input type="number" min="0" step="${uGal() ? 'any' : '1'}" data-e="vol" value="${eFld('vol', S.kv.equip.vol)}"></label>
+<label>${tLab('Volume à embouteiller (L)')}<input type="number" min="0" step="${uGal() ? 'any' : '0.1'}" data-e="vol" value="${eFld('vol', S.kv.equip.vol)}"></label>
 <label>${tLab('Ratio d’empâtage (L/kg)')}<span class="rin2"><input type="number" min="0" step="${uGal() ? 'any' : '0.1'}" data-e="ratio" id="ratioro" value="${eFld('ratio', S.kv.equip.ratio)}"><span class="al" id="ratio-al" style="display:none">⚠</span></span></label>
 <div class="tgt"><label>DI cible${uPlato() ? ' (°P)' : ''}<input type="number" step="${uPlato() ? '0.1' : '0.001'}" data-r="ogT" value="${R.ogT === '' || R.ogT == null || isNaN(R.ogT) ? (R.ogT ?? '') : +dV(R.ogT).toFixed(dDec())}"></label><label>IBU cible<input type="number" step="1" data-r="ibuT" value="${R.ibuT ?? ''}"></label><button class="go" id="calc" title="Calculer : ajuste les malts à la DI cible et les houblons à l’IBU cible" aria-label="Calculer">${ic('calc')}</button></div><button class="go" id="brew" title="Brasser : crée un brassin de cette recette (stock déduit)" aria-label="Brasser">${ic('fourquet')}</button><span class="rt"><button id="newrec">＋ Nouvelle recette</button></span></div>
 <div class="radars" id="radars"></div>
@@ -4425,7 +4425,7 @@ function procPanel() {
     n = P.length,
     ro = id => `<td><input readonly class="pi ro" id="${id}"></td>`,
     row = (p, r, i) =>
-      `<tr data-prow="${p}:${i}"><td><input readonly class="nm" data-pn="${p}" data-i="${i}" placeholder="Nom de l’étape" value="${esc(tx(r.n || ''))}"></td><td><input readonly type="number" min="0" step="any" class="pi" data-pr="${p}" data-i="${i}" data-pf="l"></td><td><input readonly type="number" min="0" step="any" class="pi" data-pr="${p}" data-i="${i}" data-pf="a"></td>${ro('pv-' + p + '-' + i)}${ro('pd-' + p + '-' + i)}<td class="pact"><button class="x" data-pm="${p}:${i}:-1" title="Monter">▲</button><button class="x" data-pm="${p}:${i}:1" title="Descendre">▼</button><button class="x" data-ped="1" title="Modifier">✎</button>${r.k === 'sucre' ? '' : `<button class="x" data-pdel="${p}:${i}" title="Supprimer">✕</button>`}</td></tr>`,
+      `<tr data-prow="${p}:${i}"><td><input readonly class="nm" data-pn="${p}" data-i="${i}" placeholder="Nom de l’étape" value="${esc(tx(r.n || ''))}"></td><td><input readonly type="number" min="0" step="${uGal()?'any':'0.1'}" class="pi" data-pr="${p}" data-i="${i}" data-pf="l"></td><td><input readonly type="number" min="0" step="${uGal()?'any':'0.1'}" class="pi" data-pr="${p}" data-i="${i}" data-pf="a"></td>${ro('pv-' + p + '-' + i)}${ro('pd-' + p + '-' + i)}<td class="pact"><button class="x" data-pm="${p}:${i}:-1" title="Monter">▲</button><button class="x" data-pm="${p}:${i}:1" title="Descendre">▼</button><button class="x" data-ped="1" title="Modifier">✎</button>${r.k === 'sucre' ? '' : `<button class="x" data-pdel="${p}:${i}" title="Supprimer">✕</button>`}</td></tr>`,
     sum = (id, t, s) =>
       `<tr class="sum"><td><b>${t}</b> <small>${s}</small></td><td></td><td></td>${ro('pv-' + id)}${ro('pd-' + id)}<td></td></tr>`,
     tab = (ph, p) =>
@@ -4590,9 +4590,10 @@ const WOUT = [
     ]
   ],
 ];
+const volumeAttrs = k => UVK[k] && !uGal() ? 'min="0" step="0.1"' : 'step="any"';
 function waterPanel() {
   const inp = ([k, l, t, d]) =>
-    `<tr><td>${tLab(l)}</td><td><input type="number" step="any" class="wi" ${t === 'e' ? `data-e="${k}"` : `data-w="${k}"`} data-d="${d}" data-t="${t}"${k === 'kg' || k === 'ratio' || k === 'duree' ? ` readonly title="Issu de l’écran Conception${k === 'duree' ? ' (paliers d’empâtage › Ébullition)' : ''}"` : k === 'pot' ? ' readonly title="Calculé d’après les malts de la recette (écran Conception)"' : ''}></td></tr>`;
+    `<tr><td>${tLab(l)}</td><td><input type="number" ${volumeAttrs(k)} class="wi" ${t === 'e' ? `data-e="${k}"` : `data-w="${k}"`} data-d="${d}" data-t="${t}"${k === 'kg' || k === 'ratio' || k === 'duree' ? ` readonly title="Issu de l’écran Conception${k === 'duree' ? ' (paliers d’empâtage › Ébullition)' : ''}"` : k === 'pot' ? ' readonly title="Calculé d’après les malts de la recette (écran Conception)"' : ''}></td></tr>`;
   return `<div class="panel"><h3>Paramètres de brassage <small>— vide = valeur automatique (recette / équipement)</small></h3><div class="wgrid2">${WIN.map(([h, r]) => `<table class="wt">${h ? `<tr><th colspan="2">${h}</th></tr>` : ''}${r.map(inp).join('')}</table>`).join('')}${WOUT.slice(
     2
   )
@@ -4628,7 +4629,7 @@ function calcVal() {
   return { cv, ct, hv, ht, t: V > 0 ? (ct <= 0 ? (hv * ht - cv * (80 + 0.5 * Math.abs(ct))) / V : (hv * ht + cv * ct) / V) : 0 };
 }
 function calcPanel() {
-  const cell = k => `<td><input type="number" step="any" class="wi wc" data-calc="${k}"></td>`;
+  const cell = k => `<td><input type="number" step="${!uGal() && k.endsWith('v')?'0.1':'any'}" class="wi wc" data-calc="${k}"></td>`;
   return `<div class="panel" id="calcp"><h3>Température d’un mélange</h3><table class="wt"><tr><td></td><td class="ch">${tLab('Volume (L)')}</td><td class="ch">Température (${tU()})</td></tr>${CALC.map(([p, l]) => `<tr><td>${l}</td>${cell(p + 'v')}${cell(p + 't')}</tr>`).join('')}<tr class="sum"><td>Température résultante (${tU()})</td><td></td><td class="pc" id="calc-t"></td></tr></table></div>`;
 }
 function updCalc() {
@@ -4707,8 +4708,8 @@ function params0() {
   const E = S.kv.equip;
   const fld = ([k, l, t]) =>
     t === 'w'
-      ? `<label>${tLab(l)}<input type="number" step="any" data-w="${k}" value="${UVK[k] && uvOn(k) ? uvFld(k, wIn(k)) : +(+wIn(k)).toFixed(2)}"></label>`
-      : `<label>${tLab(l)}${k === 'ogT' && uPlato() ? ' (°P)' : ''}<input type="number" step="any" data-e="${k}" value="${eFld(k, E[k])}"></label>`; /* 6.15.0 / 6.15.1 : unités choisies */
+      ? `<label>${tLab(l)}<input type="number" ${volumeAttrs(k)} data-w="${k}" value="${UVK[k] && uvOn(k) ? uvFld(k, wIn(k)) : +(+wIn(k)).toFixed(2)}"></label>`
+      : `<label>${tLab(l)}${k === 'ogT' && uPlato() ? ' (°P)' : ''}<input type="number" ${volumeAttrs(k)} data-e="${k}" value="${eFld(k, E[k])}"></label>`; /* 6.15.0 / 6.15.1 : unités choisies */
   main.innerHTML = `<div class="panel full"><h3>Équipement & process</h3><div class="eq"><label>Nom de l’équipement<input data-e="name" value="${esc(E.name || '')}"></label>${EQ.map(fld).join('')}</div><h4 class="eqsub">Valeurs par défaut</h4><div class="eq" id="eqdef">${EQD.map(fld).join('')}</div></div>`;
 }
 const coefPanel = () => {

@@ -434,8 +434,13 @@ const PartiGyle = (() => {
     return out;
   }
   const fmt=(n,d=1)=>n==null || !Number.isFinite(n)?'—':n.toFixed(d);
+  // A 0.01 minimum would anchor native spinners at 0.01, 0.11, etc.
+  function numberAttrs(path,min,max){
+    const volume=/^(collection\.[01]|strike|retention|dead|actual|sparge|used|exchange|kettles\.[01]\.(litres|loss|dilution|rate|initial|water|real\.v_[a-z_]+))$/.test(path);
+    return 'type="number" step="'+(volume?'0.1':'any')+'" min="'+(volume && min>0?0.1:min)+'" max="'+max+'"';
+  }
   const fields=(prefix,rows)=>rows.map(([key,label,min,max])=>
-    '<label>'+label+'<input data-path="'+prefix+key+'" '+(min==null?'type="text"':'type="number" step="any" min="'+min+'" max="'+max+'"')+'></label>').join('');
+    '<label>'+label+'<input data-path="'+prefix+key+'" '+(min==null?'type="text"':numberAttrs(prefix+key,min,max))+'></label>').join('');
   // Older recipes have no planned collection volumes. Start with an even
   // split of required pre-boil volume, never the recorded batch readings.
   function plannedCollections(p){
@@ -501,6 +506,9 @@ const PartiGyle = (() => {
     const ui=host.attachShadow({mode:'open'});
     ui.innerHTML='<style>'+css+'</style>'+render(pair,p,preview);
     const q=s=>ui.querySelector(s), status=q('#status');
+    // Computed blends and recorded readings may have more precision than
+    // a spinner step. Validate ranges without rounding or rejecting them.
+    q('form').noValidate=true;
     q('[data-path="retention"]').title='Litres of water held by each kilogram of grain.';
     const lookup=name=>preview?catalog[name]:find('malts',name);
     let dirty=false,busy=false,otherEdits=false;
@@ -599,10 +607,13 @@ const PartiGyle = (() => {
       const scaled=again==='scale';
       if(busy || (!again && locked))return;
       for(const field of ui.querySelectorAll('input:invalid')) {
+        const v=field.validity;
+        if(v.stepMismatch && !v.badInput && !v.rangeOverflow && !v.rangeUnderflow)continue;
         const panel=field.closest('details');
         if(panel)panel.open=true;
+        field.reportValidity();
+        return;
       }
-      if(!q('form').reportValidity())return;
       if(p.exchange!=='' && !balance(p).blend.length){status.textContent='Check exchange and initial volumes';return}
       if(p.rests.some(row=>row.slice(0,2).includes('')) || p.kettles.some(k=>k.minutes==='')){status.textContent='Enter all rest and boil times';return}
       if(!READY || !DB){status.textContent='Database unavailable';return}
@@ -788,5 +799,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {plannedCollections,newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
+  return {numberAttrs,plannedCollections,newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
 })();

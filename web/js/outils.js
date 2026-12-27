@@ -491,7 +491,7 @@ function c2Field(id, f) {
       .join('')}</select>`;
   if (f[2] === 'c') return `<input type="checkbox" data-c2="${k}">`;
   if (f[2] === 'date') return `<input type="date" class="wi wc" data-c2="${k}">`;
-  return `<input type="number" step="any" class="wi wc" data-c2="${k}">`;
+  return `<input type="number" step="${f[2]==='v' && !uGal()?'0.1':'any'}" class="wi wc" data-c2="${k}">`;
 }
 const c2Lab = l => tLab(l.replace('(vol)', '(' + coU() + ')').replace(/\(L d’eau/, '(' + vU() + ' d’eau'));
 function c2Panel(id) {
@@ -503,7 +503,7 @@ function c2Panel(id) {
       .map((u, i) =>
         u[0][0] === '#'
           ? `<tr><th colspan="2">${u[0].slice(1)}</th></tr>`
-          : `<tr><td>${u[0]}</td><td><input type="number" step="any" class="wi wc" data-cv="${id}:${i}"></td></tr>`
+          : `<tr><td>${u[0]}</td><td><input type="number" step="${id==='cvol' && u[1]===1?'0.1':'any'}" class="wi wc" data-cv="${id}:${i}"></td></tr>`
       )
       .join('');
   else
