@@ -2555,11 +2555,18 @@ function ratioWarn(o) {
     warnSet(
       'ratio',
       over
-        ? `⚠ Ratio d’empâtage : Volume d’eau + malt (${vF(o.vgr, 1)}) ≥ volume maxi empâtage + malt dans la cuve (${vF(cm, 1)}) — réduire le ratio d’empâtage.`
+        ? `⚠ Mash volume (${vF(o.vgr, 1)}) reaches or exceeds mash tun capacity (${vF(cm, 1)}). Reduce the mash ratio.`
         : ''
     );
   } catch (e) {}
   return over;
+}
+function spargeWarning(recipe,water) {
+  if(recipe.pgDesign){
+    const sparge=PgDesigner.proposal(recipe).a?.sparge;
+    return sparge<0?'⚠ Sparge water volume is negative. Reduce strike water or check both runnings volumes on Shared mash.':'';
+  }
+  return water.rinc<0?'⚠ Sparge water volume is negative. Check your mash ratio and dead space in Settings.':'';
 }
 function fillWater() {
   const t = $('#wtab');
@@ -2575,7 +2582,7 @@ function fillWater() {
     ratio = $('#ratioro');
   if (ratio && document.activeElement !== ratio) ratio.value = eFld('ratio', S.kv.equip.ratio);
   const over = ratioWarn(o),
-    tip = `Volume d’eau + malt (${vF(o.vgr, 1)}) ≥ volume maxi empâtage + malt dans la cuve (${vF(wIn('cmax'), 1)})`;
+    tip = `Mash volume (${vF(o.vgr, 1)}) reaches or exceeds mash tun capacity (${vF(wIn('cmax'), 1)})`;
   /* 6.15.2 : volumes dans l'unité choisie */
   set('w-v0', vN(o.v0, 2));
   set('w-rinc', vN(o.rinc, 2));
@@ -2591,7 +2598,7 @@ function fillWater() {
       e.title = tip;
     }
   });
-  set('w-warn', o.rinc < 0 ? '⚠ Eau de rinçage négative (voir Paramètres).' : '');
+  set('w-warn', spargeWarning(R,o));
   const sg = +R.sucre || 0,
     T = R.tcarbo === undefined || R.tcarbo === '' || R.tcarbo === null || isNaN(R.tcarbo) ? 20 : +R.tcarbo,
     res = co2res(T),
@@ -4519,14 +4526,14 @@ function updProc() {
   const ok = Math.abs(pr.end - pr.T) < 0.005;
   if (!ok)
     W.push(
-      `⚠ Le tableau aboutit à ${f(pr.end)} ${vU()} en bouteilles pour ${f(pr.T)} ${vU()} visés (rinçage saisi à la main ou ligne ajoutée).`
+      `⚠ Calculated bottling volume is ${f(pr.end)} ${vU()} against a target of ${f(pr.T)} ${vU()}. Check manual sparge entries and added steps.`
     );
   if (pr.R < 0)
-    W.push('⚠ Eau de rinçage négative : réduire le ratio d’empâtage / le volume mort, ou ajouter une perte.');
+    W.push('⚠ Sparge water volume is negative. Check the mash ratio, dead space and process losses.');
   const cm = wIn('cmax');
   if (cm > 0 && o.vgr >= cm - 1e-9)
     W.push(
-      `⚠ Volume d’eau + malt = ${f(o.vgr, 1)} ${vU()} : atteint ou dépasse le maximum de la cuve (${f(cm, 1)} ${vU()}, paramètre « Volume maxi empâtage + malt dans la cuve »). Réduire le ratio d’empâtage ou le volume mort.`
+      `⚠ Mash volume (${f(o.vgr, 1)} ${vU()}) reaches or exceeds mash tun capacity (${f(cm, 1)} ${vU()}). Reduce the mash ratio or dead space.`
     );
   $('#pwarn').innerHTML = W.map(x => `<p class="wmsg">${x}</p>`).join('');
 }
@@ -4652,7 +4659,7 @@ function updWater() {
         if (k === 'vgr') {
           const over = wIn('cmax') > 0 && o.vgr >= wIn('cmax') - 1e-9;
           el.classList.toggle('bad', over);
-          el.title = 'Maximum autorisé : ' + vF(wIn('cmax'), 1) + ' (Volume maxi empâtage + malt dans la cuve)';
+          el.title = 'Mash tun capacity: ' + vF(wIn('cmax'), 1);
         }
       }
     })
@@ -4661,12 +4668,12 @@ function updWater() {
     fm = wIn('fmax'),
     vf = wIn('vmoût');
   if (vf > fm + 1e-9)
-    w.push(`⚠ Le volume cible en fermenteur (${vF(vf, 1)}) dépasse le maximum du fermenteur (${vF(fm, 1)}).`);
+    w.push(`⚠ The target volume (${vF(vf, 1)}) exceeds fermenter capacity (${vF(fm, 1)}).`);
   if (Math.abs(o.vbot - wIn('bout')) > 0.05)
     w.push(
-      `ℹ Pour obtenir ${vF(wIn('bout'), 1)} en bouteilles, il faut ${vF(o.vreq, 1)} en fermenteur (actuellement ${vF(o.vbot, 1)} en bouteilles).`
+      `ℹ To bottle ${vF(wIn('bout'), 1)}, you need ${vF(o.vreq, 1)} in the fermenter. Current bottling estimate is ${vF(o.vbot, 1)}.`
     );
-  if (o.rincN < 0) w.push('⚠ Eau de rinçage négative : réduire le ratio d’empâtage ou le volume mort.');
+  if (o.rincN < 0) w.push('⚠ Sparge water volume is negative. Reduce the mash ratio or dead space.');
   $('#wwarn').innerHTML = w.map(x => `<p class="wmsg">${x}</p>`).join('');
 }
 function params0() {

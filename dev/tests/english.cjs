@@ -23,3 +23,12 @@ for(const name of ['partigyle','pgdesigner']){
   assert.doesNotMatch(read(name),/retention L\/kg/i);
 }
 console.log('English headings, batch labels, units and preserved brewing values passed.');
+const app=read('app');
+const warning=vm.runInNewContext(app.slice(app.indexOf('function spargeWarning('),app.indexOf('function fillWater('))+'\nspargeWarning',
+  {PgDesigner:{proposal:r=>({a:{sparge:r.sparge}})}});
+assert.match(warning({},{rinc:-1}),/Sparge water volume is negative.*Settings/);
+assert.equal(warning({},{rinc:0}),'');
+assert.equal(warning({pgDesign:{},sparge:5},{rinc:-1}),'');
+assert.match(warning({pgDesign:{},sparge:-1},{rinc:3}),/Sparge water volume is negative.*Shared mash/);
+assert.doesNotMatch(app,/Eau de rinçage négative/);
+console.log('Standard and parti-gyle sparge warnings passed.');
