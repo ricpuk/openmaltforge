@@ -69,13 +69,13 @@ assert.equal(designer.estimate(r).og.toFixed(3),'1.019');
 
 // Exercise the Designer controls against a minimal document and fail the
 // server save once to verify rollback before a successful retry.
-const elements=new Map(),tabs=['A','B','blend'].map(wort=>({dataset:{wort}}));
+const elements=new Map(),tabs=['A','B','blend','overview'].map(wort=>({dataset:{wort}}));
 const element=()=>({style:{},firstChild:{},parentNode:{after(){}},add(){},setAttribute(){},
-  closest(){return this},before(){},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
+  closest(){return this},before(){},after(){},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
 const select=s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)};
 let result='fail';
 Object.assign(context,{main:{prepend(){},querySelector:select,querySelectorAll:()=>[]},document:{createElement:element},
-  $:select,esc:String,Option:class{},tLab:String,vN:String,brList:()=>state.brassins,save(){},conception(){},
+  $:select,esc:String,hh:String,tx:String,minCost:()=>({r:[]}),Option:class{},tLab:String,vN:String,brList:()=>state.brassins,save(){},conception(){},
   alert(){},confirm:()=>true,READY:true,DB:true,PEND:false,brId:id,brToday:()=> '2027-01-03',
   brVerNext:()=>1,persist:async()=>result,show(){}});
 vm.runInNewContext('PartiGyle.open=()=>{}',context);
@@ -120,7 +120,7 @@ assert.equal(r.pgDesign.other.name,'Small');
 assert.equal(r.pgDesign.other.mash.find(x=>x.cold).t,22);
 assert.equal(r.pgDesign.other.mash.find(x=>x.role==='boil').m,45);
 assert.equal(r.pgDesign.name,'Shared recipe');
-assert.equal(reload.pgDesign.view,'blend');
+assert.equal(reload.pgDesign.view,'overview');
 const panel=vm.runInNewContext(app.slice(app.indexOf('const mashPanel ='),app.indexOf('const fd = d =>',app.indexOf('const mashPanel =')))+'\nmashPanel',
  {S:state,ensureMash(){},tx:x=>x,tU:()=>'',esc:x=>x,tFld:x=>x});
 assert.match(panel(),/Shared rests/);
@@ -131,6 +131,20 @@ assert.doesNotMatch(panel(),/Shared rests|Rinçage/);
 tabs[0].onclick();
 assert.equal(r.name,'Strong');
 assert.equal(r.hops[0].g,27);
+assert.equal(select('#courses').style.display,'none');
+tabs[3].onclick();
+designer.mount(r);designer.update(r);
+const summary=select('#pgresult').innerHTML;
+assert.match(summary,/Blend volumes/);
+assert.match(summary,/First runnings/);
+assert.match(summary,/Second runnings/);
+const mix=designer.proposal(r).a.rows;
+for(const row of mix)for(const key of ["strong","weak"])assert.ok(summary.includes(row[key].toFixed(2)+" L"));
+assert.match(summary,/A hops/);
+assert.match(summary,/B hops/);
+assert.equal(select('#courses').style.display,'');
+assert.equal(r.pgDesign.view,'overview');
+
 (async()=>{
   const before=JSON.stringify(state);
   await designer.brew();

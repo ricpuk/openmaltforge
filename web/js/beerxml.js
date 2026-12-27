@@ -597,6 +597,7 @@ function bxOpen(b) {
   const had = courList().length; /* avant le chargement (la Conception resynchronise la liste) */
   S.kv.recipe = JSON.parse(JSON.stringify(b.recipe));
   S.kv.recipe.id = b.id;
+  if (S.kv.recipe.pgDesign) PgDesigner.selectView(S.kv.recipe, "overview");
   S.kv.equip.vol = b.vol;
   ensureMash();
   save();

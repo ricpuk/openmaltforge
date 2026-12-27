@@ -39,7 +39,11 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 Open /designer and select **Recipe type → Parti-gyle** to use the current
 recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
-Saved recipes reopen on **Recipe & blend**. Select a mash profile there,
+Saved recipes reopen on **Overview** with the first and second runnings
+for each kettle at the top. The shopping list combines both worts before
+checking inventory and counts the shared mash once. Manually entered
+shopping quantities stay editable. New drafts start on **Recipe & blend**.
+Select a mash profile there,
 edit the grain bill and water additions, and review the blend alongside them.
 Salts, water sources and acid settings belong to the recipe and are applied
 once to the shared mash. The profile stores mash rests,

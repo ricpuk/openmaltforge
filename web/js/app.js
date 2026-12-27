@@ -1737,10 +1737,26 @@ const CUN = { malts: 'kg', hops: 'g', yeasts: 'sachet(s)', ings: 'g', conso: 'un
   CPR = { malts: 'prix_kg', hops: 'prix_g', yeasts: 'prix_sachet', ings: 'prix_g', conso: 'prix', eaux: 'prix_l' },
   cfr = (v, d = 3) => (+v || 0).toLocaleString('en-GB', { maximumFractionDigits: d });
 const courList = () => S.kv.equip.courses || (S.kv.equip.courses = []);
-const recKey = () => S.kv.recipe.id || S.kv.recipe.name || 'recette';
+// Aggregate both worts before checking stock. Shared grain, minerals and
+// water pass through stockUse once. Batch stock deductions stay independent.
+function shoppingUse(r){
+  if(!r.pgDesign)return stockUse(r);
+  const combined={...r};
+  for(const key of ['hops','yeasts','ings','conso']){
+    combined[key]=[...(r[key]||[]),...(r.pgDesign.other[key]||[])];
+  }
+  if(wAdj()){
+    for(const [key,name] of SALTS){
+      const amount=+r.pgDesign.secondarySalts?.[key];
+      if(amount>0)combined.ings.push({n:name,g:amount});
+    }
+  }
+  return stockUse(combined);
+}
+const recKey = () => S.kv.recipe.id || S.kv.recipe.pgDesign?.name || S.kv.recipe.name || 'recette';
 const R0 = () => S.kv.recipe;
 /* quantité d'un composant utilisée par la recette en cours (unité du stock) */
-const recNeed = (t, n) => stockUse(S.kv.recipe).reduce((a, u) => (u[0] === t && u[1] === n ? a + u[2] : a), 0);
+const recNeed = (t, n) => shoppingUse(S.kv.recipe).reduce((a, u) => (u[0] === t && u[1] === n ? a + u[2] : a), 0);
 /* manque d'un composant pour la recette en cours : besoin total − stock (dans l'unité du stock) */
 function stockShort(t, name, need) {
   const d = find(t, name);
@@ -1748,7 +1764,7 @@ function stockShort(t, name, need) {
   /* need : cache {t|nom → besoin} calculé une fois par mise à jour (updCart) */
   if (!need) {
     need = {};
-    stockUse(S.kv.recipe).forEach(u => (need[u[0] + '|' + u[1]] = (need[u[0] + '|' + u[1]] || 0) + u[2]));
+    shoppingUse(S.kv.recipe).forEach(u => (need[u[0] + '|' + u[1]] = (need[u[0] + '|' + u[1]] || 0) + u[2]));
   }
   return Math.max(0, stkR((need[t + '|' + d.name] || 0) - (+d.stock || 0)));
 }
@@ -1766,7 +1782,7 @@ function courSync() {
     back = {},
     want = {},
     L = courList();
-  stockUse(R).forEach(([t, n, q]) => (need[t + '|' + n] = (need[t + '|' + n] || 0) + q));
+  shoppingUse(R).forEach(([t, n, q]) => (need[t + '|' + n] = (need[t + '|' + n] || 0) + q));
   /* recette déjà réalisée : son stock a été déduit, on le compte comme encore disponible */
   (R.stk || []).forEach(([t, n, q]) => (back[t + '|' + n] = (back[t + '|' + n] || 0) + (+q || 0)));
   for (const k in need) {
@@ -1791,7 +1807,14 @@ function courSync() {
     const i = k.indexOf('|'),
       t = k.slice(0, i),
       n = k.slice(i + 1);
-    if (L.some(x => x.t === t && x.n === n)) continue; /* déjà dans la liste : quantité figée */
+    const existing=L.find(x=>x.t===t && x.n===n);
+    if(existing){
+      if(R.pgDesign && existing.r?.auto!==undefined && Object.keys(existing.r).length===1 && existing.q!==want[k]){
+        existing.q=existing.r.auto=want[k];
+        ch=true;
+      }
+      continue;
+    }
     L.push({ t, n, q: want[k], r: { auto: want[k] } });
     ch = true;
   }
@@ -1821,7 +1844,7 @@ function courMissing() {
     back = {},
     out = {};
   if (!R) return out;
-  stockUse(R).forEach(([t, n, q]) => (need[t + '|' + n] = (need[t + '|' + n] || 0) + q));
+  shoppingUse(R).forEach(([t, n, q]) => (need[t + '|' + n] = (need[t + '|' + n] || 0) + q));
   (R.stk || []).forEach(([t, n, q]) => (back[t + '|' + n] = (back[t + '|' + n] || 0) + (+q || 0)));
   for (const k in need) {
     const i = k.indexOf('|'),
@@ -1896,7 +1919,7 @@ function updCart() {
   courWarn();
   const R = S.kv.recipe,
     need = {};
-  stockUse(R).forEach(u => (need[u[0] + '|' + u[1]] = (need[u[0] + '|' + u[1]] || 0) + u[2]));
+  shoppingUse(R).forEach(u => (need[u[0] + '|' + u[1]] = (need[u[0] + '|' + u[1]] || 0) + u[2]));
   const set = (b, k, name) => {
       const m = name ? stockShort(k, name, need) : 0,
         dn = (find(k, name) || {}).name || name,
@@ -1967,7 +1990,7 @@ function courAddItem(k, name, manual, rec) {
 /* section « Courses » (Conception) : même présentation que la fiche recette ; n'apparaît que s'il y a au moins un article à acheter */
 function coursesBox() {
   const L = courList();
-  if (!L.length) return '';
+  if (!L.length) return S.kv.recipe.pgDesign?'<div class="panel"><h3>Shopping list</h3><p>No items on your shopping list.</p></div>':'';
   const rows = Object.keys(CNM)
     .filter(t => L.some(c => c.t === t))
     .map(
@@ -1982,7 +2005,7 @@ function coursesBox() {
           .join('')
     )
     .join('');
-  return `<div class="panel"><h3>🛒 Courses<button id="cpp" title="Imprimer la liste de courses">🖨</button></h3><table class="rvt cour"><tr><th>Article</th><th>À acheter</th><th>Unité</th><th>Estimation (${cur()})</th><th></th></tr>${rows}</table><div class="ctot">Total estimé : <b id="ctot">${nf(courTot(), 2)}</b> ${cur()}</div></div>`;
+  return `<div class="panel"><h3>🛒 Shopping list<button id="cpp" title="Imprimer la liste de courses">🖨</button></h3><table class="rvt cour"><tr><th>Article</th><th>À acheter</th><th>Unité</th><th>Estimation (${cur()})</th><th></th></tr>${rows}</table><div class="ctot">Total estimé : <b id="ctot">${nf(courTot(), 2)}</b> ${cur()}</div></div>`;
 }
 /* 6.6.0 : bouton info d'un article des courses — après 1 s de survol (ou au clic), état du stock du composant :
    stock actuel, besoin de la recette en cours, stock après achat, puis après brassage */
@@ -1993,7 +2016,7 @@ function courInfo(i) {
     d = find(c.t, c.n),
     u = tx(cUn(c.t)),
     v = x => cfr(cQ(c.t, x)) + ' ' + u,
-    need = stockUse(R)
+    need = shoppingUse(R)
       .filter(([t, n]) => t === c.t && n === (d || {}).name)
       .reduce((a, x) => a + x[2], 0),
     st = d ? +d.stock || 0 : 0,

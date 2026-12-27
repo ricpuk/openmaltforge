@@ -27,7 +27,7 @@ const PgDesigner = (() => {
     const a=clone(r);
     migrateWater(a);
     if(a.pgDesign.side)swap(a);
-    a.pgDesign.view="blend";
+    a.pgDesign.view="overview";
     return a;
   }
   function fromPair(pair,name){
@@ -234,6 +234,47 @@ const PgDesigner = (() => {
       conception();notify('pg','Mash profile saved · '+title,'ok');
     };
   }
+  function overviewHtml(r,pair,p,next){
+    const a=next.a;
+    const litres=v=>Number.isFinite(+v)&&v!==''&&v!=null?(+v).toFixed(2)+' L':'—';
+    const sg=v=>+v>1?(+v).toFixed(3):'—';
+    const row=(label,cell,highlight=false)=>'<tr'+(highlight?' style="font-size:1.15em;font-weight:700;background:rgba(50,165,128,.15)"':'')+
+      '><th scope="row" style="text-align:left;padding:9px">'+label+'</th>'+
+      pair.map(({recipe},i)=>'<td style="padding:9px">'+cell(recipe,p.kettles[i],i)+'</td>').join('')+'</tr>';
+    const list=items=>items.length?items.join('<br>'):'—';
+    const additions=(items,unit)=>list((items||[]).map(x=>hh(x.n)+(x.g?' · '+hh(x.g)+' '+unit:'')));
+    const schedule=steps=>list(steps.map(x=>hh(tx(x.k||'Rest'))+' · '+hh(x.t)+' °C'+
+      (x.m?' · '+(x.cold && x.m>=1440?+(x.m/1440).toFixed(2)+' days':hh(x.m)+' min'):'')));
+    const run=(label,key,index)=>row(label+'<br><small>'+litres(p.collection[index])+' at '+sg(a?.source?.[index])+'</small>',
+      (_,k,i)=>next.error?'—':litres(a.rows[i][key]),true);
+    const minerals=minCost().r.map(x=>hh(tx(MCO[x.k]))+' · '+(+x.g).toFixed(2)+' g');
+    return '<h3>Blend volumes</h3>'+
+      (next.error?'<p role="alert">'+hh(next.error)+' Check Recipe &amp; blend before filling the kettles.</p>':'')+
+      '<div style="overflow:auto"><table style="width:100%;text-align:left"><thead><tr><th>Collected wort</th>'+
+      pair.map(({recipe},i)=>'<th scope="col">Wort '+(i?'B':'A')+' · '+hh(recipe.name)+'</th>').join('')+'</tr></thead><tbody>'+
+      run('First runnings','strong',0)+run('Second runnings','weak',1)+
+      row('Pre-boil target',(_,k,i)=>a?.rows?litres(a.rows[i].pre)+' at '+sg(a.rows[i].preSG):'—')+
+      row('Kettle',(_,k)=>hh(k.label))+
+      row('Boil',(_,k)=>hh(k.minutes)+' min · '+hh(k.rate)+' L/h')+
+      row('Dilution / loss',(_,k)=>litres(k.dilution)+' / '+litres(k.loss))+
+      row('Fermenter target',(_,k)=>litres(k.litres)+' at '+sg(k.target),true)+
+      row('Style',x=>hh(x.style||'—'))+
+      row('Hops',x=>list((x.hops||[]).map(h=>hh(h.n)+' · '+hh(h.g)+' g · '+hh(tx(h.use||''))+
+        (h.t!=null && h.t!==''?' '+hh(h.t)+' min':''))))+
+      row('Yeast',x=>additions(x.yeasts,'packs'))+
+      row('Other additions',x=>additions(x.ings,'g'))+
+      row('Supplies',x=>additions(x.conso,''))+
+      row('Fermentation',x=>schedule(x.mash.filter(step=>step.cold)))+
+      '</tbody></table></div>'+
+      (!next.error && a.left?.some(v=>v>0.005)?'<p>Unused wort · First '+litres(Math.max(0,a.left[0]))+' · Second '+litres(Math.max(0,a.left[1]))+'</p>':'')+
+      '<h3>Shared mash · '+hh(p.schedule||'Custom')+'</h3>'+
+      '<p>Strike '+litres(p.strike)+' · Sparge '+litres(a?.sparge)+' · Efficiency '+hh(p.yieldPct)+'%'+
+      (a?.supply?' · '+a.supply.toFixed(1)+' L-points available / '+a.total.toFixed(1)+' required':'')+'</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">'+
+      '<div><b>Grain bill</b><br>'+additions(r.malts,'g')+'</div>'+
+      '<div><b>Rests and rinse</b><br>'+schedule(r.mash.filter(step=>!local(step)))+'</div>'+
+      '<div><b>Water and additions</b><br>'+list([...(r.water||[]).map(x=>hh(x.n)+' · '+litres(x.l)),...minerals])+'</div></div>';
+  }
   function mount(r){
     if(BRSW)return;
     const d=r.pgDesign;
@@ -253,14 +294,19 @@ const PgDesigner = (() => {
     };
     if(!d)return;
     $('#newrec').hidden=true;
-    const p=d.plan,i=d.side,k=p.kettles[i],blend=d.view==='blend';
+    const p=d.plan,i=d.side,k=p.kettles[i],blend=d.view==='blend',overview=d.view==='overview';
     const actions=bar.querySelector('div');
     actions.append($('#brew'));
     if(blend)actions.append($('#calc'));
     else $('#calc').style.display='none';
-    main.querySelector('.top').style.display=blend?'none':'';
-    $('#radars').style.display=blend?'none':'';
-    $('#courses').style.display=blend?'none':'';
+    main.querySelector('.top').style.display=overview||blend?'none':'';
+    $('#radars').style.display=overview||blend?'none':'';
+    $('#courses').style.display=overview?'':'none';
+    if(overview){
+      main.querySelector('.grid').style.display='none';
+      bar.after($('#courses'));
+      $('#courses').style.margin='10px 12px';
+    }
     for(const panel of main.querySelectorAll('.grid > .col > .panel')){
       const recipePanel=panel.id==='wmin'||!!panel.querySelector('#sum-malts,#wtab');
       const showPanel=panel.classList.contains('palp')||recipePanel===blend;
@@ -280,9 +326,9 @@ const PgDesigner = (() => {
     $('#calc').setAttribute('aria-label','Scale grain');
     const field=(obj,key,label,min=0,max=5000)=>'<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" type="number" step="any" min="'+min+'" max="'+max+'" value="'+esc((obj==='p'?p:obj==='k'?k:obj==='collection'?p.collection:p.kettles[+obj])[key])+'"></label>';
     bar.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
-      ['blend','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
-        (view==='blend'?'Recipe &amp; blend':'Wort '+view+' · '+esc(names[j-1].name))+'</button>').join('')+
-      '</div>'+(blend?
+      ['overview','blend','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
+        (view==='overview'?'Overview':view==='blend'?'Recipe &amp; blend':'Wort '+view+' · '+hh(names[j-2].name))+'</button>').join('')+
+      '</div>'+(overview?'':blend?
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label>Mash profile <select id="pgprofiles"><option value="">Custom</option></select></label><label>Profile name <input id="pgschedule"></label><button id="pgstore">Save mash profile</button></div>'+
       '<p>Profiles store mash steps, water volumes and extraction settings. Grain, salts and acids stay with this recipe.</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 0">'+
@@ -304,7 +350,7 @@ const PgDesigner = (() => {
       bar.querySelector('[data-pg="p.retention"]').title='Litres of water held by each kilogram of grain.';
       profileControls(r);
     }
-    else{
+    else if(!overview){
       kettleControls(k);
       $('#pgpoints').oninput=e=>{
         if(!e.target.value)return;
@@ -345,10 +391,14 @@ const PgDesigner = (() => {
   }
   function update(r){
     if(!r.pgDesign||!$('#pgresult'))return;
-    const {p,grist}=inputs(r),next=PartiGyle.draft(p,grist,lookup);
-    $('#pgmix').innerHTML=PartiGyle.allocationHtml(p,grist,lookup);
+    const {pair,p,grist}=inputs(r),next=PartiGyle.draft(p,grist,lookup);
+    if(r.pgDesign.view==='blend')$('#pgmix').innerHTML=PartiGyle.allocationHtml(p,grist,lookup);
     $('#brew').disabled=!!next.error;
     $('#calc').disabled=!next.a?.scale && !!next.error;
+    if(r.pgDesign.view==='overview'){
+      $('#pgresult').innerHTML=overviewHtml(r,pair,p,next);
+      return;
+    }
     const a=next.a;
     const pointsBox=$('#pgpoints');
     if(pointsBox && document.activeElement!==pointsBox)pointsBox.value=+((r.ogT-1)*1000).toFixed(3);
