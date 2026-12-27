@@ -53,10 +53,6 @@ const PgDesigner = (() => {
     const pair=item?(item.saved?.pair||PartiGyle.template(item.pair,PartiGyle.model(item.pair))):PartiGyle.newPair(brId,malt?.name||'');
     const r=fromPair(pair,item?.name||'Parti-gyle');
     const d=r.pgDesign;
-    if(item?.pair && !d.plan.collection){
-      const recorded=PartiGyle.model(item.pair).kettles.map(k=>+k.initial);
-      if(recorded.every(v=>v>0))d.plan.collection=recorded;
-    }
     if(!item){
       const e=S.kv.equip;
       d.plan.yieldPct=+e.eff||75;
@@ -65,7 +61,6 @@ const PgDesigner = (() => {
       for(const k of d.plan.kettles)k.rate=+e.evap||3;
       if(!convert){
         d.plan.collection=[20,20];
-        d.plan.strengthRatio=2;
         for(const k of d.plan.kettles)k.litres=Math.max(1,20-k.rate*k.minutes/60);
       }
       r.water=clone(old.water||[]);
@@ -97,6 +92,7 @@ const PgDesigner = (() => {
         for(const row of recipe[key]||[])row.p=row.g;
       return {recipe,rid:r.id,vol:k.litres};
     });
+    p.collection=PartiGyle.plannedCollections(p);
     p.rests=a.mash.filter(x=>!x.role&&!x.cold).map((x,i)=>[x.t,x.m,...(p.rests[i]?.slice(2)||['',''])]);
     return {pair,p,grist:a.malts};
   }
@@ -160,7 +156,6 @@ const PgDesigner = (() => {
     let created=[];
     busy=true;main.inert=true;
     try{
-      if(!r.pgDesign.plan.collection)scale(r);
       if(!upsertRecipe())throw Error('Enter a recipe name and grain bill.');
       created=batches(r,brToday(),brId,brVerNext);
       brList().push(...created);
@@ -183,13 +178,9 @@ const PgDesigner = (() => {
     migrateWater(r);
     if(!r.pgDesign.view || r.pgDesign.view==='mash')selectView(r,'blend');
     const {plan:p}=r.pgDesign;
-    if(p.collection && p.strengthRatio!=null)return;
-    const {p:legacy,grist}=inputs(r);
-    const old=PartiGyle.allocate(legacy,grist,lookup);
-    const initial=p.kettles.map(k=>+k.initial);
-    p.collection??=initial.every(v=>v>0)?initial:(old.collect||[20,20]).map(v=>+v.toFixed(5));
-    const [a,b]=p.kettles.map(k=>k.sourceSG-1);
-    p.strengthRatio=a>b && b>0?+(a/b).toFixed(6):2;
+    p.collection=PartiGyle.plannedCollections(p);
+    delete p.strengthRatio;
+    for(const k of p.kettles)delete k.sourceSG;
   }
   const settings=['strike','retention','dead','yieldPct','collection'];
   function mashProfile(r,name){
@@ -272,6 +263,7 @@ const PgDesigner = (() => {
       row('Supplies',x=>additions(x.conso,''))+
       row('Fermentation',x=>schedule(x.mash.filter(step=>step.cold)))+
       '</tbody></table></div>'+
+      (a?.source?'<p>Water after strike · '+litres(a.beforeFirst)+' before first draw · '+litres(a.beforeSecond)+' before second draw</p>':'')+
       '<h3>Shared mash · '+hh(p.schedule||'Custom')+'</h3>'+
       '<p>Strike '+litres(p.strike)+' · Sparge '+litres(a?.sparge)+' · Efficiency '+hh(p.yieldPct)+'%'+
       (a?.supply?' · '+a.supply.toFixed(1)+' L-points available / '+a.total.toFixed(1)+' required':'')+'</p>'+
@@ -340,8 +332,7 @@ const PgDesigner = (() => {
       field('p','strike','Strike L',0.01)+field('p','yieldPct','Efficiency %',1,100)+field('p','retention','Grain absorption (L/kg)')+field('p','dead','Dead space L')+
       '</div><strong>Collect from the mash</strong><div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0">'+
       field('collection','0','First runnings (L)',0.01)+field('collection','1','Second runnings (L)',0.01)+'</div><div id="pgcollection"></div>'+
-      '<details><summary>How the runnings are estimated</summary><p>Efficiency determines total extract. The ratio estimates how concentrated the first runnings are compared with the second. For 1.060 and 1.030 use 60 ÷ 30 = 2.</p>'+
-      field('p','strengthRatio','First / second gravity points',1.001,100)+'</details>':
+      '<details><summary>How the runnings are estimated</summary><p>The grain bill and efficiency determine total extract. The estimate assumes two well-mixed draws, accounting for strike water, grain absorption, dead space and sparging. No past readings are used.</p></details>':
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Target gravity points <input id="pgpoints" type="number" step="any" min="1" max="500" style="width:76px"></label><label>Kettle <input id="pglabel" value="'+esc(k.label)+'"></label>'+
       field('k','rate','Boil-off L/h')+field('k','loss','Loss L')+field('k','dilution','Dilution L')+'</div>')+
       '<div id="pgresult" role="status" style="padding:8px 0"></div><details '+(blend?'open':'hidden')+'><summary>Blend instructions</summary><div style="overflow:auto" id="pgmix"></div></details>');
@@ -410,6 +401,7 @@ const PgDesigner = (() => {
     const volumes=p.collection;
     if(r.pgDesign.view==='blend'){
       $('#pgcollection').textContent=volumes?'Total collection · '+(+volumes[0]+ +volumes[1]).toFixed(2)+' L':'';
+      if(a?.source)$('#pgcollection').textContent+=' · Estimated first SG '+a.source[0].toFixed(3)+' / second SG '+a.source[1].toFixed(3);
       const result=$('#pgresult');
       result.textContent=(a?.supply?a.supply.toFixed(1)+' L-points available · ':'')+
         (next.error||'Blend ready · '+a.volume.toFixed(2)+' L pre-boil');

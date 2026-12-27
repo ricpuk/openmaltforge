@@ -133,31 +133,42 @@ const PartiGyle = (() => {
       const available=p.collection.map(Number),[first,second]=available;
       result.available=available;
       if(!available.every(v=>v>0 && Number.isFinite(v)) || available.length!==2){
-        result.issue='Enter both collection volumes on Shared mash.';
+        result.issue='Enter both collection volumes in Recipe & blend.';
         return result;
       }
       if(!result.supply){
         result.issue='Check the grain bill, malt potentials and mash efficiency.';
         return result;
       }
-      // Efficiency gives total litre-points. A separate concentration ratio
-      // is needed to distribute them between the two collected volumes.
-      const ratio=+p.strengthRatio;
-      if(!(ratio>1 && Number.isFinite(ratio))){
-        result.issue='Enter a first-to-second gravity point ratio greater than 1.';
-        return result;
-      }
-      const weakPoints=result.supply/(first*ratio+second);
-      strong=1+ratio*weakPoints/1000;
-      weak=1+weakPoints/1000;
-      result.source=[strong,weak];
       result.grams=grist.map(m=>+(m.p??m.g));
       result.kg=result.grams.reduce((sum,g)=>sum+g,0)/1000;
-      if(result.water!=null){
-        result.water=first+second+result.kg*p.retention + +p.dead;
-        result.sparge=result.water-p.strike;
-      }
       result.scale=total/result.supply*(first+second)/volume;
+      if(![p.retention,p.dead,p.strike].every(x=>valid(x)) || !(p.strike>0)){
+        result.issue='Check strike water, grain absorption and dead space.';
+        return result;
+      }
+      // Two well-mixed collections. Wort retained after the first draw is
+      // diluted by the remaining sparge water. Normalise both concentrations
+      // against the extract actually recovered at the recipe efficiency.
+      const held=result.kg*p.retention + +p.dead;
+      result.water=first+second+held;
+      result.sparge=result.water-p.strike;
+      if(result.sparge<0){
+        result.issue='Strike water exceeds the total water needed for both collections.';
+        return result;
+      }
+      result.beforeFirst=Math.max(0,first+held-p.strike);
+      result.beforeSecond=result.sparge-result.beforeFirst;
+      const residual=Math.max(held,p.strike-first);
+      const dilution=residual/(second+held);
+      const firstPoints=result.supply/(first+second*dilution);
+      strong=1+firstPoints/1000;
+      weak=1+firstPoints*dilution/1000;
+      result.source=[strong,weak];
+      if(!(strong>weak)){
+        result.issue='No dilution between collections. Reduce strike water to produce two strengths.';
+        return result;
+      }
       if(volume>first+second+0.00001){
         result.issue='Short by '+(volume-first-second).toFixed(2)+' L before boiling. Reduce recipe volumes, increase dilution or collect more wort.';
         return result;
@@ -219,6 +230,7 @@ const PartiGyle = (() => {
     html+='</tbody></table>';
     if(a.source)html+='<p>Available · '+a.available.map((v,i)=>f(v)+' L at '+f(a.source[i],3)).join(' + ')+
       ' · '+f(a.supply,1)+' L-points available / '+f(a.total,1)+' required.</p>';
+    if(a.source)html+='<p>After strike, add '+f(a.beforeFirst)+' L before collecting the first runnings and '+f(a.beforeSecond)+' L before the second. Mix thoroughly before each draw.</p>';
     if (a.issue) html+=warning(a.issue);
     else {
       if(a.left)html+='<p>Unused · '+f(Math.max(0,a.left[0]))+' L first and '+f(Math.max(0,a.left[1]))+' L second.</p>';
@@ -321,6 +333,7 @@ const PartiGyle = (() => {
     if (a.error || !a.grams || a.grams.some(g=>g<=0) || !(a.sparge>=0) || a.issue)
       return {a,error:a.error || a.issue || 'Check grist potentials, efficiency, strike water and losses.'};
     const plan=copy(p);
+    delete plan.strengthRatio;
     plan.sparge=+a.sparge.toFixed(2);
     plan.split=plannedSplit(a);
     plan.exchange='';
@@ -423,6 +436,14 @@ const PartiGyle = (() => {
   const fmt=(n,d=1)=>n==null || !Number.isFinite(n)?'—':n.toFixed(d);
   const fields=(prefix,rows)=>rows.map(([key,label,min,max])=>
     '<label>'+label+'<input data-path="'+prefix+key+'" '+(min==null?'type="text"':'type="number" step="any" min="'+min+'" max="'+max+'"')+'></label>').join('');
+  // Older recipes have no planned collection volumes. Start with an even
+  // split of required pre-boil volume, never the recorded batch readings.
+  function plannedCollections(p){
+    if(p.collection)return p.collection;
+    const total=p.kettles.reduce((v,k)=>v + +k.litres + +k.loss-k.dilution+k.rate*k.minutes/60,0);
+    const half=total>0?total/2:20;
+    return [half,half];
+  }
   function render(pair,p,preview){
     const malt=pair[0].recipe.malts || [];
     const grain=malt.reduce((s,x)=>s+Number(x.p??x.g),0)/1000;
@@ -455,8 +476,7 @@ const PartiGyle = (() => {
           ['loss','Transfer loss L',0,500],['dilution','Planned dilution L',0,500],
           ['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600]])+'</div>').join('')+'</div>'+
       '<h3>Shared assumptions</h3>'+
-      (p.collection?grid('',[['collection.0','First runnings L',0.01,5000],['collection.1','Second runnings L',0.01,5000],['strengthRatio','First / second gravity points',1.001,100]]):
-        grid('',[['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5]]))+
+      grid('',[['collection.0','First runnings L',0.01,5000],['collection.1','Second runnings L',0.01,5000]])+
       grid('',[
         ['yieldPct','Mash efficiency %',0.01,100],['retention','Grain absorption (L/kg)',0,5],['dead','Mash dead space L',0,500],['strike','Strike L',0,5000]])+
       '</details><details><summary>Grain weights, blend and collection instructions</summary>'+
@@ -473,6 +493,7 @@ const PartiGyle = (() => {
   function open(pair,preview=false,catalog={}){
     if(!preview && (uPlato() || uGal()))return alert('Use litres and SG for the parti-gyle view.');
     const p=model(pair), root=document.createElement('dialog');
+    p.collection=plannedCollections(p);
     root.style='width:min(1120px,96vw);max-width:96vw;height:92dvh;max-height:92dvh;padding:0;border:0;border-radius:16px;background:#f3f2ec;color:#193e37;overflow:auto';
     document.body.append(root);
     const host=document.createElement('div');
@@ -767,5 +788,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
+  return {plannedCollections,newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
 })();

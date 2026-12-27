@@ -31,7 +31,7 @@ When the tab becomes visible or regains focus, it requests the database and appl
 
 Enter each target OG, fermenter litres, transfer loss, dilution, evaporation rate and boil time. Use volumes at a common temperature. The planner works backward from the wort needed at final gravity, including transfer loss. It subtracts post-boil dilution and adds evaporation to find the required pre-boil volume. For example, 26 L before a 2 L boil-off with no dilution needs 24 × 35 / 26 ≈ 32.3 gravity points for an OG of 1.035.
 
-Estimate the first and second runnings SG. The planner solves each blend using the share (required SG − second SG) / (first SG − second SG). It flags unreachable blends. The comparison with a prior collection uses its recorded volumes and your assumed gravities. A suggested pre-boil water substitution applies only if enough stronger wort is available.
+The planner estimates the first and second runnings SG from the current mash. It solves each blend using the share (required SG − second SG) / (first SG − second SG) and flags unreachable blends.
 
 **Create two batches from plan** scales the grist in its existing proportions using catalog potentials and estimated mash efficiency. The water calculation covers collection, grain retention and mash dead space. Check assumptions before brewing, especially if using adjunct sugar, extract or unequal temperature bases. The new pair has no measurements or inventory deductions. **Save both batches** edits the open pair instead.
 
@@ -56,8 +56,11 @@ Enter each beer’s fermenter volume and gravity points on **Wort A** and
 boil, transfer losses, dilution, hops, yeast and fermentation.
 
 **Recipe & blend** uses the grain bill and efficiency to estimate total
-litre-points. New drafts assume a 2:1 ratio of first to second runnings
-gravity points. Set this ratio using readings from a comparable mash.
+litre-points. Runnings SG is estimated for two well-mixed batch collections using strike
+water, grain absorption, dead space and collection volumes. The planner
+shows how much water to add before each draw. It assumes retained wort
+mixes with the second addition. Fly sparging or uneven mixing may give
+different results. Historical samples and saved strength ratios are ignored.
 The planner checks how much each kettle needs from each collection and
 reports leftovers or shortages. **Use all runnings** offers feasible
 fermenter volumes for the two targets when there is a unique solution.

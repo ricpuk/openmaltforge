@@ -65,7 +65,7 @@ assert.equal(Object.keys(b.recipe.real).length,0);
 console.log('Native Designer switch, save from B, reload, shared grist and separate fermentation passed.');
 assert.equal(designer.estimate(r).og.toFixed(3),'1.038');
 r.malts[0].g/=2;
-assert.equal(designer.estimate(r).og.toFixed(3),'1.019');
+assert.equal(designer.estimate(r),null); // insufficient extract for this blend
 
 // Exercise the Designer controls against a minimal document and fail the
 // server save once to verify rollback before a successful retry.

@@ -167,19 +167,19 @@ assert.equal(brewed[1].recipe.hops[0].p,15);
 assert.equal(PartiGyle.pairs(brewed).length,1);
 console.log('New recipe without existing batches, component records and first brew passed.');
 
-// Two 20 L collections at an assumed 2:1 points concentration. 8 kg at
-// 300 L-points/kg and 75% supplies 1800 L-points (60 and 30 points).
+// Two 20 L collections with 8 L retained after the first draw. 8 kg at
+// 300 L-points/kg and 75% supplies 1800 L-points (70 and 20 points).
 const fixed=PartiGyle.model(scratch);
-Object.assign(fixed,{collection:[20,20],strengthRatio:2,yieldPct:75,strike:25,retention:1,dead:0});
+Object.assign(fixed,{collection:[20,20],yieldPct:75,strike:25,retention:1,dead:0});
 fixed.kettles.forEach((k,i)=>Object.assign(k,{rate:0,loss:0,dilution:0,minutes:60,litres:20,target:i?1.035:1.055}));
 const fixedGrain=[{n:'test',p:8000}];
 const fixedPlan=()=>PartiGyle.draft(fixed,fixedGrain,potential);
 const exact=fixedPlan();
 assert.equal(exact.error,undefined);
 close(exact.a.supply,1800);
-close(exact.a.source[0],1.060);close(exact.a.source[1],1.030);
-close(exact.a.rows[0].strong,50/3);close(exact.a.rows[1].strong,10/3);
-close(exact.a.rows[0].weak,10/3);close(exact.a.rows[1].weak,50/3);
+close(exact.a.source[0],1.070);close(exact.a.source[1],1.020);
+close(exact.a.rows[0].strong,14);close(exact.a.rows[1].strong,6);
+close(exact.a.rows[0].weak,6);close(exact.a.rows[1].weak,14);
 close(exact.a.sparge,23);
 close(exact.predicted.rows[0].og,1.055);
 close(exact.predicted.rows[1].og,1.035);
@@ -199,3 +199,22 @@ close(partial.predicted.rows[1].litres,18);
 close(partial.predicted.rows[1].og,1.035);
 assert.equal(partial.a.grams[0],8000);
 console.log('Fixed collections, gravity balance, shortfalls and unused wort passed.');
+
+close(exact.a.beforeFirst,3);
+close(exact.a.beforeSecond,20);
+fixed.strengthRatio=99;
+fixed.kettles.forEach((k,i)=>Object.assign(k,{initial:120,first:1.101,sourceSG:1.099,real:{d_debeb:1.091,v_debeb:65}}));
+assert.deepEqual(fixedPlan().a.source,exact.a.source);
+fixed.strike=34;
+const wetter=fixedPlan().a;
+close(wetter.beforeFirst,0);close(wetter.beforeSecond,14);
+close(wetter.source[0],1.060);close(wetter.source[1],1.030);
+fixed.dead=2;
+const changed=fixedPlan().a;
+assert.notEqual(changed.source[0],wetter.source[0]);
+close(changed.source.reduce((sum,v)=>sum+(v-1)*20000,0),1800);
+fixed.yieldPct=70;
+assert.ok(fixedPlan().a.source[0]<changed.source[0]);
+const legacy={kettles:fixed.kettles};
+assert.equal(PartiGyle.plannedCollections(legacy).join(','),'18,18');
+console.log('Automatic SG conserves extract, reacts to mash inputs and ignores prior readings.');
