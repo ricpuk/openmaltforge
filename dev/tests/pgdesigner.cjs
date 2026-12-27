@@ -14,7 +14,7 @@ r.hops=[{n:'A hops',g:27,t:10}];
 r.yeasts=[{n:'A yeast',g:1}];
 r.name='Strong';
 r.mash[0].t=64;
-designer.swap(r);
+designer.selectView(r,'B');
 assert.equal(r.mash[0].t,64);
 r.mash[0].t=65;
 r.mash.find(x=>x.cold).t=22;
@@ -58,18 +58,44 @@ assert.equal(designer.estimate(r).og.toFixed(3),'1.019');
 
 // Exercise the Designer controls against a minimal document and fail the
 // server save once to verify rollback before a successful retry.
-const elements=new Map(),tabs=[0,1].map(wort=>({dataset:{wort}}));
+const elements=new Map(),tabs=['A','B','mash'].map(wort=>({dataset:{wort}}));
 const element=()=>({style:{},firstChild:{},parentNode:{after(){}},add(){},setAttribute(){},
-  closest(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
+  closest(){return this},append(){},querySelector(){return this},insertAdjacentHTML(){},querySelectorAll:s=>s==='[data-wort]'?tabs:[]});
 const select=s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)};
 let result='fail';
-Object.assign(context,{main:{prepend(){},querySelector:select},document:{createElement:element},
+Object.assign(context,{main:{prepend(){},querySelector:select,querySelectorAll:()=>[]},document:{createElement:element},
   $:select,esc:String,Option:class{},tLab:String,vN:String,brList:()=>state.brassins,save(){},conception(){},
   alert(){},confirm:()=>true,READY:true,DB:true,PEND:false,brId:id,brToday:()=> '2027-01-03',
   brVerNext:()=>1,persist:async()=>result,show(){}});
 vm.runInNewContext('PartiGyle.open=()=>{}',context);
 designer.mount(r);designer.update(r);
+assert.match(select('#pgresult').textContent,/Wort B/);
+assert.equal(select('#radars').style.display,'');
+tabs[2].onclick();
+designer.mount(r);designer.update(r);
+assert.equal(select('.top').style.display,'none');
+assert.equal(select('#radars').style.display,'none');
 assert.match(select('#pgresult').textContent,/B 1.019/);
+assert.equal(r.pgDesign.view,'mash');
+const profile=designer.mashProfile(r,'Infusion');
+assert.ok(profile.steps.every(x=>!x.cold && x.role!=='boil'));
+r.mash[0].t=71;
+const grain=r.malts[0].g;
+designer.loadMash(r,profile);
+assert.equal(r.mash[0].t,65);
+assert.equal(r.malts[0].g,grain);
+assert.equal(r.pgDesign.other.name,'Small');
+assert.equal(r.pgDesign.other.mash.find(x=>x.cold).t,22);
+assert.equal(r.pgDesign.other.mash.find(x=>x.role==='boil').m,45);
+assert.equal(r.pgDesign.name,'Shared recipe');
+assert.equal(reload.pgDesign.view,'mash');
+const panel=vm.runInNewContext(app.slice(app.indexOf('const mashPanel ='),app.indexOf('const fd = d =>',app.indexOf('const mashPanel =')))+'\nmashPanel',
+ {S:state,ensureMash(){},tx:x=>x,tU:()=>'',esc:x=>x,tFld:x=>x});
+assert.match(panel(),/Shared rests/);
+assert.doesNotMatch(panel(),/Ébullition|Fermentation/);
+tabs[1].onclick();
+assert.match(panel(),/Wort B/);
+assert.doesNotMatch(panel(),/Shared rests|Rinçage/);
 tabs[0].onclick();
 assert.equal(r.name,'Strong');
 assert.equal(r.hops[0].g,27);

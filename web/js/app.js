@@ -2611,6 +2611,7 @@ function fillWater() {
 }
 function conception0() {
   const R = S.kv.recipe;
+  PgDesigner.prepare(R);
   R.water = R.water || [];
   R.sels = R.sels || {};
   R.malts.forEach(m => {
@@ -2687,6 +2688,7 @@ const MCO = Object.fromEntries([...SALTS, ...ACIDS].map(([k, n]) => [k, n])) /* 
 let WMODE = 'p';
 const wTot = () => {
   try {
+    if(S.kv.recipe.pgDesign)return PgDesigner.proposal(S.kv.recipe).a?.water || 0;
     const o = wcalc();
     return Math.max(0, o.v0 + o.rinc);
   } catch (e) {
@@ -4817,15 +4819,18 @@ const mshort = r => {
 };
 const mashPanel = () => {
   ensureMash();
+  const view=S.kv.recipe.pgDesign?.view;
   const tb = c =>
     `<table class="mtab"><tr><th>Étape</th><th>${tU()}</th><th>Min</th><th></th></tr>${S.kv.recipe.mash
       .map((r, i) =>
-        !!r.cold !== !!c
+        !!r.cold !== !!c || (view && !c && (view==="mash" ? r.role==="boil" : r.role!=="boil"))
           ? ''
           : `<tr tabindex="-1"><td><input class="nm" readonly data-mi="${i}" data-mf="k" value="${esc(tx(r.k))}"></td>${['t', 'm'].map(f => `<td><input type="number" readonly min="0" step="1" data-mi="${i}" data-mf="${f}" value="${f === 't' ? tFld(r.t) : r[f]}"></td>`).join('')}<td class="pact"><button class="x" data-mm="${i}:-1" title="Monter">▲</button><button class="x" data-mm="${i}:1" title="Descendre">▼</button><button class="x" data-med="${i}" title="Modifier">✎</button><button class="x" data-mdel="${i}" title="Supprimer">✕</button></td></tr>`
       )
       .join('')}</table>`;
   const ph = (c, l) => `<h4>${l}<button data-madd="${c}" title="Ajouter une ligne">＋</button></h4>${tb(c === 'froid')}`;
+  if(view==='mash')return `<div class="panel palp"><h3>Mash schedule</h3>${ph('chaud','Shared rests and rinse')}</div>`;
+  if(view)return `<div class="panel palp"><h3>Wort ${view} · Boil and fermentation</h3>${tb(false)}${ph('froid','Fermentation')}</div>`;
   return `<div class="panel palp"><h3>Paliers</h3>${ph('chaud', 'Phase à chaud')}${ph('froid', 'Phase à froid')}</div>`;
 };
 const fd = d => (d ? d.split('-').reverse().join('/') : ''),
@@ -5961,7 +5966,7 @@ document.addEventListener('click', async e => {
     ensureMash();
     const L = S.kv.recipe.mash,
       cold = d.madd === 'froid',
-      f = L.findIndex(r => r.cold),
+      f = L.findIndex(r => r.cold || (R.pgDesign && (r.role==="boil" || r.role==="rinse"))),
       at = cold || f < 0 ? L.length : f;
     L.splice(at, 0, { k: 'Palier', t: '', m: '', role: '', ...(cold ? { cold: 1 } : {}) });
     conception();
@@ -5971,6 +5976,7 @@ document.addEventListener('click', async e => {
     if (b) mashEdit(b.closest('tr'), true);
   } else if (d.mdel !== undefined) {
     ensureMash();
+    if(R.pgDesign && R.mash[+d.mdel].role==="boil")return;
     S.kv.recipe.mash.splice(+d.mdel, 1);
     conception();
     save();
@@ -5980,7 +5986,7 @@ document.addEventListener('click', async e => {
       L = S.kv.recipe.mash,
       j = +i + +m;
     /* 6.16.41 : une ligne reste dans sa phase (à chaud ou à froid) */
-    if (j >= 0 && j < L.length && !L[+i].cold === !L[j].cold) {
+    if (j >= 0 && j < L.length && !L[+i].cold === !L[j].cold && (!R.pgDesign || (L[j].role!=="boil" && L[+i].role!=="boil"))) {
       [L[+i], L[j]] = [L[j], L[+i]];
       conception();
       save();

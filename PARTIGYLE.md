@@ -39,9 +39,14 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 Open /designer and select **Recipe type → Parti-gyle** to use the current
 recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
-Wort A and Wort B use the normal ingredient and schedule controls. Both
-tabs edit the same grain bill, mash rests and water. Each retains its own
-hops, yeast, fermentation, boil and kettle settings. The optional kettle
+Saved recipes reopen on **Shared mash**. Edit the grain bill, rests,
+rinse and water there. **Save mash profile** stores a named copy of the
+hot steps, strike volume, retention, dead space, efficiency and expected
+runnings gravities for use across recipes. Loading a profile leaves grain
+weights and both wort schedules unchanged.
+
+Use **Wort A** and **Wort B** for separate names, volumes, targets, hops,
+yeast, boil and fermentation. The optional kettle
 selector reuses saved boil-off, dilution and loss settings by kettle name.
 
 Check efficiency and runnings gravities under shared extraction settings.
