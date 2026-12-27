@@ -42,12 +42,21 @@ const PgDesigner = (() => {
     const pair=item?(item.saved?.pair||PartiGyle.template(item.pair,PartiGyle.model(item.pair))):PartiGyle.newPair(brId,malt?.name||'');
     const r=fromPair(pair,item?.name||'Parti-gyle');
     const d=r.pgDesign;
+    if(item?.pair && !d.plan.collection){
+      const recorded=PartiGyle.model(item.pair).kettles.map(k=>+k.initial);
+      if(recorded.every(v=>v>0))d.plan.collection=recorded;
+    }
     if(!item){
       const e=S.kv.equip;
       d.plan.yieldPct=+e.eff||75;
       d.plan.retention=+e.abs||1;
       d.plan.dead=+e.w?.mort||0;
       for(const k of d.plan.kettles)k.rate=+e.evap||3;
+      if(!convert){
+        d.plan.collection=[20,20];
+        d.plan.strengthRatio=2;
+        for(const k of d.plan.kettles)k.litres=Math.max(1,20-k.rate*k.minutes/60);
+      }
       r.water=clone(old.water||[]);
       if(convert){
         for(const k of [...keys,'mash','malts'])if(old[k]!=null)r[k]=clone(old[k]);
@@ -59,6 +68,7 @@ const PgDesigner = (() => {
     S.kv.recipe=r;
     S.kv.equip.vol=d.plan.kettles[0].litres;
     ensureMash();
+    prepare(r);
     if(!item && !convert)scale(r);
     save();
     show('conception');
@@ -89,11 +99,32 @@ const PgDesigner = (() => {
     const next=proposal(r);
     if(next.error)return null;
     const i=r.pgDesign.side,row=next.a.rows[i];
-    const share=row.extract/next.a.total;
+    const share=row.extract/(next.a.available?next.a.supply:next.a.total);
     return {og:1+next.a.supply*share/row.final/1000,share,end:row.end};
+  }
+  // Use all collected wort while keeping both target gravities fixed.
+  // Solve volume and extract balances, then check both source constraints.
+  function fitVolumes(p,grist,a){
+    if(!a?.source)return null;
+    const final=a.available[0]+a.available[1]+p.kettles.reduce((v,k)=>v + +k.dilution-k.rate*k.minutes/60,0);
+    const [x,y]=p.kettles.map(k=>1000*(k.target-1));
+    if(Math.abs(x-y)<1e-8)return null;
+    const first=(a.supply-y*final)/(x-y);
+    const litres=[first,final-first].map((v,i)=>+(v-p.kettles[i].loss).toFixed(6));
+    if(!litres.every(v=>v>0 && v<=5000))return null;
+    const trial=clone(p);
+    trial.kettles.forEach((k,i)=>{k.litres=litres[i]});
+    return PartiGyle.draft(trial,grist,lookup).error?null:litres;
   }
   function scale(r){
     const next=proposal(r);
+    if(next.a?.scale){
+      const before=r.malts;
+      r.malts=before.map(m=>({...m,g:+(m.g*next.a.scale).toFixed(6)}));
+      const check=proposal(r);
+      if(check.error){r.malts=before;return check.error}
+      return '';
+    }
     if(next.error)return next.error;
     r.malts.forEach((m,i)=>{m.g=next.a.grams[i]});
     return '';
@@ -113,12 +144,12 @@ const PgDesigner = (() => {
     const issue=proposal(r).error;
     if(issue)return alert(issue);
     if(!READY||!DB)return alert('Database unavailable');
-    if(!confirm('Save the scaled recipe and create two planned batches? Stock and previous brews will stay unchanged.'))return;
+    if(!confirm('Save this recipe and create two planned batches? Stock and previous brews will stay unchanged.'))return;
     const previous=clone(r),library=S.biblio.slice(),pending=PEND;
     let created=[];
     busy=true;main.inert=true;
     try{
-      scale(r);
+      if(!r.pgDesign.plan.collection)scale(r);
       if(!upsertRecipe())throw Error('Enter a recipe name and grain bill.');
       created=batches(r,brToday(),brId,brVerNext);
       brList().push(...created);
@@ -137,9 +168,18 @@ const PgDesigner = (() => {
     S.kv.equip.vol=d.plan.kettles[d.side].litres;
   }
   function prepare(r){
-    if(r.pgDesign && !r.pgDesign.view)selectView(r,'mash');
+    if(!r.pgDesign)return;
+    if(!r.pgDesign.view)selectView(r,'mash');
+    const {plan:p}=r.pgDesign;
+    if(p.collection && p.strengthRatio!=null)return;
+    const {p:legacy,grist}=inputs(r);
+    const old=PartiGyle.allocate(legacy,grist,lookup);
+    const initial=p.kettles.map(k=>+k.initial);
+    p.collection??=initial.every(v=>v>0)?initial:(old.collect||[20,20]).map(v=>+v.toFixed(5));
+    const [a,b]=p.kettles.map(k=>k.sourceSG-1);
+    p.strengthRatio=a>b && b>0?+(a/b).toFixed(6):2;
   }
-  const settings=['strike','retention','dead','yieldPct'];
+  const settings=['strike','retention','dead','yieldPct','collection'];
   function mashProfile(r,name){
     const p=r.pgDesign.plan;
     return clone({name,steps:r.mash.filter(step=>!local(step)),
@@ -148,7 +188,7 @@ const PgDesigner = (() => {
   function loadMash(r,profile){
     const p=r.pgDesign.plan;
     r.mash=[...clone(profile.steps),...r.mash.filter(local)];
-    Object.assign(p,profile.settings);
+    Object.assign(p,clone(profile.settings));
     p.schedule=profile.name;
     p.rests=profile.steps.filter(x=>!x.role).map(x=>[x.t,x.m,'','']);
     // Older profiles also stored runnings SG. Never overwrite recipe measurements or estimates.
@@ -198,18 +238,21 @@ const PgDesigner = (() => {
       }else $('#pgtype').selectedIndex=1;
     };
     if(!d)return;
-    const p=d.plan,i=d.side,k=p.kettles[i],shared=d.view==='mash';
+    const p=d.plan,i=d.side,k=p.kettles[i],shared=d.view==='mash',blend=d.view==='blend';
     const actions=bar.querySelector('div');
     actions.append($('#brew'));
-    if(shared)actions.append($('#calc'));
+    if(blend)actions.append($('#calc'));
     else $('#calc').style.display='none';
-    main.querySelector('.top').style.display=shared?'none':'';
-    $('#radars').style.display=shared?'none':'';
-    $('#courses').style.display=shared?'none':'';
+    if(blend||shared)main.querySelector('.grid').style.gridTemplateColumns='minmax(0,1fr)';
+    main.querySelector('.top').style.display=shared||blend?'none':'';
+    $('#radars').style.display=shared||blend?'none':'';
+    $('#courses').style.display=shared||blend?'none':'';
     for(const panel of main.querySelectorAll('.grid > .col > .panel')){
-      if(panel.classList.contains('palp'))continue;
-      const isShared=panel.id==='wmin'||!!panel.querySelector('#sum-malts,#wtab');
-      if(isShared!==shared)panel.style.display='none';
+      const mash=panel.id==='wmin'||!!panel.querySelector('#wtab');
+      const grain=!!panel.querySelector('#sum-malts');
+      const showPanel=panel.classList.contains('palp')?!blend:
+        grain?blend:mash?shared:!shared&&!blend;
+      if(!showPanel)panel.style.display='none';
     }
     const names=[i?d.other:r,i?r:d.other];
     $('#pgname').oninput=e=>{d.name=e.target.value;save()};
@@ -223,37 +266,43 @@ const PgDesigner = (() => {
     main.querySelector('[data-r="name"]').closest('label').firstChild.textContent='Wort '+(i?'B':'A');
     $('#brew').setAttribute('aria-label','Brew both');
     $('#calc').setAttribute('aria-label','Scale grain');
-    const field=(obj,key,label,min=0,max=5000)=>'<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" type="number" step="any" min="'+min+'" max="'+max+'" value="'+esc((obj==='p'?p:obj==='k'?k:p.kettles[+obj])[key])+'"></label>';
+    const field=(obj,key,label,min=0,max=5000)=>'<label>'+label+' <input style="width:82px" data-pg="'+obj+'.'+key+'" type="number" step="any" min="'+min+'" max="'+max+'" value="'+esc((obj==='p'?p:obj==='k'?k:obj==='collection'?p.collection:p.kettles[+obj])[key])+'"></label>';
     bar.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
-      ['mash','A','B'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
-        (j?'Wort '+view+' · '+esc(names[j-1].name):'Shared mash')+'</button>').join('')+
+      ['mash','A','B','blend'].map((view,j)=>'<button data-wort="'+view+'" aria-pressed="'+(view===d.view)+'" style="padding:9px 16px;'+(view===d.view?'background:#17604b;color:white':'')+'">'+
+        (view==='blend'?'Recipe &amp; blend':j?'Wort '+view+' · '+esc(names[j-1].name):'Shared mash')+'</button>').join('')+
       '</div>'+(shared?
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label>Mash profile <input id="pgschedule"></label><select id="pgprofiles"><option value="">Load saved profile</option></select><button id="pgstore">Save mash profile</button></div>'+
-      '<p>Profiles reuse rests, strike water and extraction settings. This recipe keeps its grain bill.</p>'+
+      '<p>Set the volumes to collect before blending. Set fermenter volumes and target OG on the wort tabs.</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 0">'+
       field('p','strike','Strike L',0.01)+field('p','yieldPct','Efficiency %',1,100)+field('p','retention','Grain absorption (L/kg)')+field('p','dead','Dead space L')+
-      '</div><hr><strong>Recipe volumes</strong>'+
-      '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0">'+
-      field('0','litres','Wort A · fermenter (L)',0.01)+field('1','litres','Wort B · fermenter (L)',0.01)+'</div>'+
-      '<div id="pgcollection"></div><details><summary>Blend assumptions for this recipe</summary>'+
-      '<p>These are the gravities before blending. Use readings from a similar mash to estimate how much to collect. Set each beer’s target OG on its wort tab.</p>'+
-      field('0','sourceSG','First runnings SG',1,1.5)+' '+field('1','sourceSG','Second runnings SG',1,1.5)+'</details>':
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Kettle <input id="pglabel" value="'+esc(k.label)+'"></label>'+
+      '</div><strong>Collect from the mash</strong><div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0">'+
+      field('collection','0','First runnings (L)',0.01)+field('collection','1','Second runnings (L)',0.01)+'</div><div id="pgcollection"></div>':
+      blend?'<p>Blend both beers from the collected volumes. Scale grain is optional and changes the grain bill to match the required average gravity.</p>'+
+      '<details><summary>How the runnings are estimated</summary><p>Efficiency determines total extract. The ratio estimates how concentrated the first runnings are compared with the second. For 1.060 and 1.030 use 60 ÷ 30 = 2.</p>'+
+      field('p','strengthRatio','First / second gravity points',1.001,100)+'</details>':
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Target gravity points <input id="pgpoints" type="number" step="any" min="1" max="500" style="width:76px"></label><label>Kettle <input id="pglabel" value="'+esc(k.label)+'"></label>'+
       field('k','rate','Boil-off L/h')+field('k','loss','Loss L')+field('k','dilution','Dilution L')+'</div>')+
-      '<div id="pgresult" role="status" style="padding:8px 0"></div><details '+(shared?'':'hidden')+'><summary>Grain weights and blending instructions</summary><div style="overflow:auto" id="pgmix"></div></details>');
+      '<div id="pgresult" role="status" style="padding:8px 0"></div><details '+(blend?'open':'hidden')+'><summary>Blend instructions</summary><div style="overflow:auto" id="pgmix"></div></details>');
     if(shared){
       bar.querySelector('[data-pg="p.retention"]').title='Litres of water held by each kilogram of grain.';
       profileControls(r);
     }
-    else kettleControls(k);
+    else if(!blend){
+      kettleControls(k);
+      $('#pgpoints').oninput=e=>{
+        if(!e.target.value)return;
+        r.ogT=1+Number(e.target.value)/1000;
+        main.querySelector('[data-r="ogT"]').value=+dV(r.ogT).toFixed(dDec());
+        refresh();save();
+      };
+    }
     bar.querySelectorAll('[data-wort]').forEach(btn=>btn.onclick=()=>{
       if(btn.dataset.wort===d.view)return;
       selectView(r,btn.dataset.wort);save();conception();
     });
     bar.querySelectorAll('[data-pg]').forEach(el=>el.oninput=()=>{
       const [obj,key]=el.dataset.pg.split('.');
-      (obj==='p'?p:obj==='k'?k:p.kettles[+obj])[key]=el.value===''?'':+el.value;
-      if(key==='litres' && +obj===d.side)S.kv.equip.vol=k.litres;
+      (obj==='p'?p:obj==='k'?k:obj==='collection'?p.collection:p.kettles[+obj])[key]=el.value===''?'':+el.value;
       refresh();save();
     });
   }
@@ -282,26 +331,39 @@ const PgDesigner = (() => {
     const {p,grist}=inputs(r),next=PartiGyle.draft(p,grist,lookup);
     $('#pgmix').innerHTML=PartiGyle.allocationHtml(p,grist,lookup);
     $('#brew').disabled=!!next.error;
+    $('#calc').disabled=!next.a?.scale && !!next.error;
+    const a=next.a;
+    const pointsBox=$('#pgpoints');
+    if(pointsBox && document.activeElement!==pointsBox)pointsBox.value=+((r.ogT-1)*1000).toFixed(3);
+    const volumes=p.collection;
     if(r.pgDesign.view==='mash'){
-      $('#pgcollection').textContent=next.error?'': 'Pre-boil volumes · A '+next.a.rows[0].pre.toFixed(2)+' L / B '+next.a.rows[1].pre.toFixed(2)+
-        ' L · Collect '+next.a.collect[0].toFixed(2)+' L first runnings and '+next.a.collect[1].toFixed(2)+' L second runnings.';
-    }
-    $('#pgresult').textContent=next.error||'After scaling · '+next.predicted.rows.map((v,i)=>
-      (i?'B':'A')+' '+v.litres.toFixed(1)+' L at '+v.og.toFixed(3)).join('  /  ')+' · '+next.a.kg.toFixed(3)+' kg grain · '+next.plan.sparge+' L sparge';
-    if(!next.error){
-      const current=next.a.rows.map(row=>(1+next.a.supply*row.extract/next.a.total/row.final/1000).toFixed(3));
-      $('#pgresult').textContent='Current grain · A '+current[0]+' / B '+current[1]+'   |   '+$('#pgresult').textContent;
-    }
-    if(r.pgDesign.view!=='mash' && !next.error){
+      $('#pgcollection').textContent=volumes?'Total collection · '+(+volumes[0]+ +volumes[1]).toFixed(2)+' L':'';
+      $('#pgresult').textContent=a?.supply && a.kg? a.kg.toFixed(3)+' kg grain · '+a.supply.toFixed(1)+' L-points at '+p.yieldPct+'% efficiency · '+(a.sparge>=0?a.sparge.toFixed(2)+' L sparge':'Check strike water'):'Check the grain bill and efficiency.';
+    }else if(r.pgDesign.view==='blend'){
+      const result=$('#pgresult');
+      result.textContent=next.error||'Blend ready · '+a.volume.toFixed(2)+' L pre-boil';
+      const fit=fitVolumes(p,grist,a);
+      if(fit && fit.some((v,i)=>Math.abs(v-p.kettles[i].litres)>0.001)){
+        const button=document.createElement('button');
+        button.textContent='Use all runnings · A '+fit[0].toFixed(2)+' L / B '+fit[1].toFixed(2)+' L into fermenters';
+        button.onclick=()=>{
+          r.pgDesign.plan.kettles.forEach((k,i)=>{k.litres=fit[i]});
+          S.kv.equip.vol=fit[r.pgDesign.side];save();conception();
+        };
+        result.append(document.createElement('br'),button);
+      }
+    }else if(next.error){
+      $('#pgresult').textContent=next.error;
+    }else{
       const i=r.pgDesign.side,row=next.a.rows[i];
       $('#pgresult').textContent='Wort '+(i?'B':'A')+' · '+row.pre.toFixed(2)+' L pre-boil at '+row.preSG.toFixed(3)+
         ' · '+row.strong.toFixed(2)+' L first + '+row.weak.toFixed(2)+' L second runnings';
       const tab=main.querySelector('[data-wort="'+r.pgDesign.view+'"]');
       tab.textContent='Wort '+r.pgDesign.view+' · '+r.name;
     }
-    for(const [key,val] of [['v0',p.strike],['rinc',next.plan?.sparge],['tot',+p.strike+next.plan?.sparge]]){
-      const el=$('#w-'+key);if(el)el.textContent=next.error?'—':vN(+val,2);
+    for(const [key,val] of [['v0',p.strike],['rinc',a?.sparge],['tot',a?.water]]){
+      const el=$('#w-'+key);if(el)el.textContent=Number.isFinite(+val)?vN(+val,2):'—';
     }
   }
-  return {proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,scale,batches,brew};
+  return {fitVolumes,proposal,prepare,selectView,mashProfile,loadMash,estimate,mount,update,start,swap,canonical,fromPair,inputs,scale,batches,brew};
 })();

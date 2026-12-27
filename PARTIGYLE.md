@@ -39,24 +39,24 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 Open /designer and select **Recipe type → Parti-gyle** to use the current
 recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
-Saved recipes reopen on **Shared mash**. Edit the grain bill, rests,
-rinse and water there. **Save mash profile** stores a named copy of the
-hot steps, strike volume, grain absorption, dead space and efficiency.
-The two fermenter volumes and the gravities of the first and second runnings
-belong to the recipe. Loading an older profile ignores its gravity values.
-The blend estimate requires the runnings gravities as well as both volumes.
-Changing a mash profile leaves grain weights and both wort schedules unchanged.
+Saved recipes reopen on **Shared mash**. The profile stores mash rests,
+strike water, grain absorption, dead space, efficiency and the litres to
+collect as first and second runnings. Loading a profile leaves the recipe
+grain bill, fermenter targets and both wort schedules unchanged.
 
-Use **Wort A** and **Wort B** for separate names, volumes, targets, hops,
-yeast, boil and fermentation. The optional kettle
-selector reuses saved boil-off, dilution and loss settings by kettle name.
+Enter each beer’s fermenter volume and gravity points on **Wort A** and
+**Wort B**. Entering 55 points sets OG to 1.055. Each wort has its own
+boil, transfer losses, dilution, hops, yeast and fermentation.
 
-Check efficiency under Shared mash and runnings gravities under Blend assumptions.
-The current grain estimate assumes the target blend proportions and final
-volumes. **Scale grain** fits the grain weights to both targets. The model
-assumes grain supplies the extract. Check sugar and extract additions manually.
+**Recipe & blend** uses the grain bill and efficiency to estimate total
+litre-points. New drafts assume a 2:1 ratio of first to second runnings
+gravity points. Set this ratio using readings from a comparable mash.
+The planner checks how much each kettle needs from each collection and
+reports leftovers or shortages. **Use all runnings** offers feasible
+fermenter volumes for the two targets when there is a unique solution.
+**Scale grain** optionally changes the grain bill to match the required
+average strength. The model assumes grain supplies the extract.
 
-**Save recipe** stores one Library entry. **Brew both** scales and saves the
-recipe and creates two linked planned batches with blank readings and no
-inventory deductions. Earlier linked pairs and legacy saved plans can be
-copied into Designer from Recipes. Their original records stay separate.
+**Save recipe** stores one Library entry. **Brew both** keeps the entered
+grain bill and creates two linked batches with blank readings and no
+inventory deductions. Existing historical brews keep their original plans.

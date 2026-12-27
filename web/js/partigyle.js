@@ -128,7 +128,45 @@ const PartiGyle = (() => {
         result.sparge = result.water - p.strike;
       }
     }
-    const [strong,weak] = p.kettles.map(k=>+k.sourceSG);
+    let [strong,weak] = p.kettles.map(k=>+k.sourceSG);
+    if(p.collection){
+      const available=p.collection.map(Number),[first,second]=available;
+      result.available=available;
+      if(!available.every(v=>v>0 && Number.isFinite(v)) || available.length!==2){
+        result.issue='Enter both collection volumes on Shared mash.';
+        return result;
+      }
+      if(!result.supply){
+        result.issue='Check the grain bill, malt potentials and mash efficiency.';
+        return result;
+      }
+      // Efficiency gives total litre-points. A separate concentration ratio
+      // is needed to distribute them between the two collected volumes.
+      const ratio=+p.strengthRatio;
+      if(!(ratio>1 && Number.isFinite(ratio))){
+        result.issue='Enter a first-to-second gravity point ratio greater than 1.';
+        return result;
+      }
+      const weakPoints=result.supply/(first*ratio+second);
+      strong=1+ratio*weakPoints/1000;
+      weak=1+weakPoints/1000;
+      result.source=[strong,weak];
+      result.grams=grist.map(m=>+(m.p??m.g));
+      result.kg=result.grams.reduce((sum,g)=>sum+g,0)/1000;
+      if(result.water!=null){
+        result.water=first+second+result.kg*p.retention + +p.dead;
+        result.sparge=result.water-p.strike;
+      }
+      result.scale=total/result.supply*(first+second)/volume;
+      if(volume>first+second+0.00001){
+        result.issue='Short by '+(volume-first-second).toFixed(2)+' L before boiling. Reduce recipe volumes, increase dilution or collect more wort.';
+        return result;
+      }
+      if(total>result.supply+0.001){
+        result.issue='Short by '+(total-result.supply).toFixed(2)+' L-points. Increase grain or reduce the recipe targets.';
+        return result;
+      }
+    }
     if (!(strong > weak && weak >= 1)) {
       result.issue='Enter two expected runnings gravities with first runnings stronger than second.';
       return result;
@@ -142,6 +180,12 @@ const PartiGyle = (() => {
       row.weak = row.pre-row.strong;
     }
     result.collect = [rows[0].strong+rows[1].strong, rows[0].weak+rows[1].weak];
+    if(result.available){
+      result.left=result.available.map((v,i)=>v-result.collect[i]);
+      const missed=result.left.findIndex(v=>v < -0.0001);
+      if(missed>=0)result.issue='The targets need '+(-result.left[missed]).toFixed(2)+' L more '+(missed?'second':'first')+' runnings than collected. Adjust grain, recipe volumes or targets.';
+      return result;
+    }
     if (p.kettles.every(k=>valid(k.initial,0.001))) {
       result.remaining = result.collect.map((litres,i)=>p.kettles[i].initial-litres);
       // Replace missing weak wort with an equal volume of strong wort plus
@@ -173,9 +217,12 @@ const PartiGyle = (() => {
     if (!a.issue) html+=row('From first runnings',r=>f(r.strong)+' L')+
       row('From second runnings',r=>f(r.weak)+' L');
     html+='</tbody></table>';
+    if(a.source)html+='<p>Available · '+a.available.map((v,i)=>f(v)+' L at '+f(a.source[i],3)).join(' + ')+
+      ' · '+f(a.supply,1)+' L-points available / '+f(a.total,1)+' required.</p>';
     if (a.issue) html+=warning(a.issue);
     else {
-      html+='<p><b>Collect separately</b> · '+f(a.collect[0])+' L first and '+f(a.collect[1])+
+      if(a.left)html+='<p>Unused · '+f(Math.max(0,a.left[0]))+' L first and '+f(Math.max(0,a.left[1]))+' L second.</p>';
+      else html+='<p><b>Collect separately</b> · '+f(a.collect[0])+' L first and '+f(a.collect[1])+
         ' L second. Split each collection between kettles as shown above.</p>';
       if (a.remaining) {
         const delta=a.remaining.map((v,i)=>(i?'Second':'First')+' '+f(Math.abs(v))+' L '+(v < -0.005?'short':'left'));
@@ -188,11 +235,11 @@ const PartiGyle = (() => {
       }
     }
     if (a.grams) {
-      html+='<h3>'+f(a.kg,3)+' kg suggested grist at '+f(+p.yieldPct,1)+'% efficiency</h3><p>'+
+      html+='<h3>'+f(a.kg,3)+(a.available?' kg current grist at ':' kg suggested grist at ')+f(+p.yieldPct,1)+'% efficiency</h3><p>'+
         a.grams.map((g,i)=>esc(grist[i].n)+' '+g+' g').join(' · ')+'</p>'+
         '<p>Both targets require '+f(a.total,0)+' L-points. Current grist predicts '+f(a.supply,0)+' L-points.</p>';
       if (a.sparge<0) html+=warning('Strike water exceeds calculated mash and sparge water.');
-      else if (a.sparge!=null) html+='<p>Water for scaled grist · '+f(+p.strike)+' L strike + '+f(a.sparge)+
+      else if (a.sparge!=null) html+='<p>Water for grist · '+f(+p.strike)+' L strike + '+f(a.sparge)+
         ' L sparge = '+f(a.water)+' L. Add '+f(p.kettles.reduce((v,k)=>v+Number(k.dilution),0))+' L dilution separately.</p>';
     } else html+=warning('Grain scaling needs an efficiency and catalog potential for every grain.');
     if (a.rows.some(r=>r.neededAtReading)) {
@@ -244,9 +291,13 @@ const PartiGyle = (() => {
     const collection=+p.strike + +p.sparge - mass*p.retention - p.dead;
     if(!(collection>0))return null;
     const sum=([x,y])=>x+y;
+    const fixed=p.collection && p.split && p.exchange==='';
+    const volumeBase=fixed?sum(p.collection.map(Number)):sum(split.volumes);
+    const extractBase=fixed?p.collection.reduce((s,v,i)=>s+v*(p.kettles[i].sourceSG-1),0):sum(split.weights);
+    if(!(volumeBase>0 && extractBase>0))return null;
     const rows=p.kettles.map((k,i)=>{
-      const pre=collection*split.volumes[i]/sum(split.volumes);
-      const share=extract*split.weights[i]/sum(split.weights);
+      const pre=fixed?split.volumes[i]:collection*split.volumes[i]/volumeBase;
+      const share=extract*split.weights[i]/extractBase;
       const end=pre-k.rate*k.minutes/60;
       const final=end + +k.dilution;
       if ([k.rate,k.minutes,k.dilution,k.loss].some(x=>numeric(x)==='' || +x<0) || end<=0 || final<=k.loss)return null;
@@ -268,12 +319,12 @@ const PartiGyle = (() => {
   function draft(p,grist,lookup) {
     const a=allocate(p,grist,lookup);
     if (a.error || !a.grams || a.grams.some(g=>g<=0) || !(a.sparge>=0) || a.issue)
-      return {error:a.error || a.issue || 'Check grist potentials, efficiency, strike water and losses.'};
+      return {a,error:a.error || a.issue || 'Check grist potentials, efficiency, strike water and losses.'};
     const plan=copy(p);
     plan.sparge=+a.sparge.toFixed(2);
     plan.split=plannedSplit(a);
     plan.exchange='';
-    plan.kettles.forEach(k=>{k.water=k.dilution});
+    plan.kettles.forEach((k,i)=>{k.water=k.dilution;if(a.source)k.sourceSG=a.source[i]});
     const scaled=grist.map((m,i)=>({n:m.n,p:a.grams[i]}));
     const predicted=forecast(plan,scaled,lookup);
     if(!predicted)return {error:'Check the planned volumes and boil settings.'};
@@ -293,8 +344,8 @@ const PartiGyle = (() => {
     if(proposal.error)return table+'<p>'+note+'</p><p class="warn">'+esc(proposal.error)+'</p>';
     const {a,plan}=proposal;
     return table+'<p>'+note+'</p><output><b>Next brew · '+fmt(a.kg,3)+' kg grain</b><br>'+
-      fmt(+plan.strike,2)+' L strike + '+fmt(plan.sparge,2)+' L sparge · Collect '+fmt(a.collect[0],2)+' L first and '+
-      fmt(a.collect[1],2)+' L second.<br>'+plan.kettles.map((k,i)=>(i?'B':'A')+' · '+fmt(+k.litres,1)+' L at '+sg(k.target)).join(' &nbsp; / &nbsp; ')+'</output>';
+      fmt(+plan.strike,2)+' L strike + '+fmt(plan.sparge,2)+' L sparge · Collect '+fmt((a.available||a.collect)[0],2)+' L first and '+
+      fmt((a.available||a.collect)[1],2)+' L second.<br>'+plan.kettles.map((k,i)=>(i?'B':'A')+' · '+fmt(+k.litres,1)+' L at '+sg(k.target)).join(' &nbsp; / &nbsp; ')+'</output>';
   }
 
   function createPlan(pair,p,lookup,date,makeId,version) {
@@ -380,7 +431,7 @@ const PartiGyle = (() => {
     const tabs=pair.map((b,i)=>{
       const k=p.kettles[i], path='kettles.'+i+'.',r=b.recipe;
       const hops=(r.hops||[]).map(h=>esc(h.p??h.g)+' g '+esc(h.n)+' · '+(h.use==='Dry hop'?'planned dry hop':esc(h.t)+' min')).join('<br>');
-      return '<section><small>WORT '+(i?'B · SECOND RUNNINGS':'A · FIRST RUNNINGS')+'</small><h2>'+esc(k.name)+'</h2>'+
+      return '<section><small>WORT '+(i?'B':'A')+'</small><h2>'+esc(k.name)+'</h2>'+
         '<p>'+esc((r.yeasts||[]).map(y=>y.n).join(', '))+' · '+esc(b.vol)+' L nominal</p>'+
         grid(path,[['label','Equipment profile'],['water','Brewday dilution L',0,500],['psi','Pressure PSI',0,100],['ph','Pre-boil pH',0,14]])+
         '<h3>Wort readings</h3>'+grid(path,[['initial','Before blend L',0,5000],['first','Before blend SG',0.9,1.5]])+
@@ -403,8 +454,10 @@ const PartiGyle = (() => {
         grid('kettles.'+i+'.', [['litres','Fermenter L',0.01,5000],['target','Target OG',1.001,1.5],
           ['loss','Transfer loss L',0,500],['dilution','Planned dilution L',0,500],
           ['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600]])+'</div>').join('')+'</div>'+
-      '<h3>Shared assumptions</h3><p>Expected runnings SG starts from the original readings when available. Change it for the next mash.</p>'+
-      grid('',[['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5],
+      '<h3>Shared assumptions</h3>'+
+      (p.collection?grid('',[['collection.0','First runnings L',0.01,5000],['collection.1','Second runnings L',0.01,5000],['strengthRatio','First / second gravity points',1.001,100]]):
+        grid('',[['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5]]))+
+      grid('',[
         ['yieldPct','Mash efficiency %',0.01,100],['retention','Grain absorption (L/kg)',0,5],['dead','Mash dead space L',0,500],['strike','Strike L',0,5000]])+
       '</details><details><summary>Grain weights, blend and collection instructions</summary>'+
       '<div id="allocation"></div></details></section>'+

@@ -166,3 +166,36 @@ assert.equal(brewed[1].rid,records[1].id);
 assert.equal(brewed[1].recipe.hops[0].p,15);
 assert.equal(PartiGyle.pairs(brewed).length,1);
 console.log('New recipe without existing batches, component records and first brew passed.');
+
+// Two 20 L collections at an assumed 2:1 points concentration. 8 kg at
+// 300 L-points/kg and 75% supplies 1800 L-points (60 and 30 points).
+const fixed=PartiGyle.model(scratch);
+Object.assign(fixed,{collection:[20,20],strengthRatio:2,yieldPct:75,strike:25,retention:1,dead:0});
+fixed.kettles.forEach((k,i)=>Object.assign(k,{rate:0,loss:0,dilution:0,minutes:60,litres:20,target:i?1.035:1.055}));
+const fixedGrain=[{n:'test',p:8000}];
+const fixedPlan=()=>PartiGyle.draft(fixed,fixedGrain,potential);
+const exact=fixedPlan();
+assert.equal(exact.error,undefined);
+close(exact.a.supply,1800);
+close(exact.a.source[0],1.060);close(exact.a.source[1],1.030);
+close(exact.a.rows[0].strong,50/3);close(exact.a.rows[1].strong,10/3);
+close(exact.a.rows[0].weak,10/3);close(exact.a.rows[1].weak,50/3);
+close(exact.a.sparge,23);
+close(exact.predicted.rows[0].og,1.055);
+close(exact.predicted.rows[1].og,1.035);
+fixed.kettles[0].litres=21;
+assert.match(fixedPlan().error,/Short by 1.00 L before boiling/);
+fixed.kettles[0].litres=20;
+fixed.yieldPct=70;
+assert.match(fixedPlan().error,/L-points/);
+fixed.yieldPct=75;
+fixed.kettles[1].target=1.033;
+assert.match(fixedPlan().error,/more second runnings/);
+fixed.kettles[1].target=1.035;
+fixed.kettles.forEach(k=>k.litres=18);
+const partial=fixedPlan();
+close(partial.a.left[0],2);close(partial.a.left[1],2);
+close(partial.predicted.rows[1].litres,18);
+close(partial.predicted.rows[1].og,1.035);
+assert.equal(partial.a.grams[0],8000);
+console.log('Fixed collections, gravity balance, shortfalls and unused wort passed.');
