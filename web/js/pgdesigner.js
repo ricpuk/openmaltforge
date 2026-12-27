@@ -245,14 +245,20 @@ const PgDesigner = (() => {
     const additions=(items,unit)=>list((items||[]).map(x=>hh(x.n)+(x.g?' · '+hh(x.g)+' '+unit:'')));
     const schedule=steps=>list(steps.map(x=>hh(tx(x.k||'Rest'))+' · '+hh(x.t)+' °C'+
       (x.m?' · '+(x.cold && x.m>=1440?+(x.m/1440).toFixed(2)+' days':hh(x.m)+' min'):'')));
-    const run=(label,key,index)=>row(label+'<br><small>'+litres(p.collection[index])+' at '+sg(a?.source?.[index])+'</small>',
-      (_,k,i)=>next.error?'—':litres(a.rows[i][key]),true);
+    const run=(label,key,index)=>
+      '<section style="padding:14px;border-radius:8px;background:rgba(50,165,128,.13)">'+
+      '<strong>'+label+'</strong> · '+litres(p.collection[index])+' at '+sg(a?.source?.[index])+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:10px">'+
+      pair.map((_,i)=>'<span>Wort '+(i?'B':'A')+' <b style="font-size:1.2em">'+
+        (next.error?'—':litres(a.rows[i][key]))+'</b></span>').join('')+'</div>'+
+      (!next.error && a.left?.[index]>0.005?'<small>Unused · '+litres(a.left[index])+'</small>':'')+'</section>';
     const minerals=minCost().r.map(x=>hh(tx(MCO[x.k]))+' · '+(+x.g).toFixed(2)+' g');
     return '<h3>Blend volumes</h3>'+
       (next.error?'<p role="alert">'+hh(next.error)+' Check Recipe &amp; blend before filling the kettles.</p>':'')+
-      '<div style="overflow:auto"><table style="width:100%;text-align:left"><thead><tr><th>Collected wort</th>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin:12px 0 20px">'+
+      run('First runnings','strong',0)+run('Second runnings','weak',1)+'</div>'+
+      '<div style="overflow:auto"><table style="width:100%;text-align:left"><thead><tr><th>Wort comparison</th>'+
       pair.map(({recipe},i)=>'<th scope="col">Wort '+(i?'B':'A')+' · '+hh(recipe.name)+'</th>').join('')+'</tr></thead><tbody>'+
-      run('First runnings','strong',0)+run('Second runnings','weak',1)+
       row('Pre-boil target',(_,k,i)=>a?.rows?litres(a.rows[i].pre)+' at '+sg(a.rows[i].preSG):'—')+
       row('Kettle',(_,k)=>hh(k.label))+
       row('Boil',(_,k)=>hh(k.minutes)+' min · '+hh(k.rate)+' L/h')+
@@ -266,7 +272,6 @@ const PgDesigner = (() => {
       row('Supplies',x=>additions(x.conso,''))+
       row('Fermentation',x=>schedule(x.mash.filter(step=>step.cold)))+
       '</tbody></table></div>'+
-      (!next.error && a.left?.some(v=>v>0.005)?'<p>Unused wort · First '+litres(Math.max(0,a.left[0]))+' · Second '+litres(Math.max(0,a.left[1]))+'</p>':'')+
       '<h3>Shared mash · '+hh(p.schedule||'Custom')+'</h3>'+
       '<p>Strike '+litres(p.strike)+' · Sparge '+litres(a?.sparge)+' · Efficiency '+hh(p.yieldPct)+'%'+
       (a?.supply?' · '+a.supply.toFixed(1)+' L-points available / '+a.total.toFixed(1)+' required':'')+'</p>'+
