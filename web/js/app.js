@@ -1373,11 +1373,13 @@ function compute() {
       snf += p * (1 - x.f);
     } else if (x.u === 'Fermenteur') sfer += p * x.f;
   });
-  const planned = PartiGyle.plannedOG(R, S.brassins || []);
+  const pgEstimate=R.pgDesign ? PgDesigner.estimate(R) : null;
+  const planned = pgEstimate?.og ?? PartiGyle.plannedOG(R, S.brassins || []);
+  if(pgEstimate)mcu*=pgEstimate.share;
   // Use the same extract basis for OG, attenuation, alcohol and bitterness.
   if (planned != null) pts = Math.max(0, (planned - 1) * 1000 - spts);
   const og = planned ?? (1 + (pts + spts) / 1000),
-    VE = R.hops.length ? boilEndVol() : V;
+    VE = pgEstimate?.end ?? (R.hops.length ? boilEndVol() : V);
   const F = IBUF[ibuF()],
     hibu = tot =>
       R.hops.map(h => {
@@ -1420,6 +1422,11 @@ function compute() {
   };
 }
 async function adjust() {
+  if(S.kv.recipe.pgDesign){
+    const err=PgDesigner.scale(S.kv.recipe);
+    if(err)return alert(err);
+    save();conception();return;
+  }
   const R = S.kv.recipe,
     og = parseFloat(R.ogT),
     ib = parseFloat(R.ibuT);
@@ -2626,6 +2633,7 @@ function conception0() {
 <tr class="sum"><td>CO₂ après refermentation (${coU()})</td><td class="pc" id="r-vol"></td></tr>
 <tr><td>${tLab('Volume resucré / embouteillé (L)')}</td><td class="pc" id="r-vb"></td></tr>
 <tr class="sum"><td>Quantité totale de sucre pour l’embouteillage</td><td class="pc" id="r-tot"></td></tr></table></div><div class="panel"><h3>Récapitulatif des coûts</h3><table id="costs" class="kv"></table></div></div></div>`;
+  PgDesigner.mount(R);
   refresh();
   updOrg();
 }
@@ -3089,6 +3097,7 @@ function refresh() {
     radar('Malts', MA, aroma('malts', MA), rw, rh, '#F5D63D') +
     radar('Levure', YA, aroma('yeasts', YA), rw, rh, '#D0872E');
   pngBtns($('#radars'));
+  PgDesigner.update(R);
 }
 /* lignes du Bilan de la recette : [libellé, valeur, attendu mini, maxi, décimales, curseur déplaçable] (6.14.4 : partagées
    avec la fenêtre « œil » d'une section repliée) */
@@ -5327,15 +5336,16 @@ function upsertRecipe() {
   )
     return null;
   R.id = R.id || 'r' + Date.now().toString(36);
+  const source=R.pgDesign?PgDesigner.canonical(R):R;
   const rec = {
       id: R.id,
-      name: R.name || 'Sans nom',
-      style: R.style,
+      name: source.pgDesign?.name || source.name || 'Sans nom',
+      style: source.style,
       date: R.date,
-      vol: S.kv.equip.vol,
+      vol: source.pgDesign?.plan.kettles[0].litres ?? S.kv.equip.vol,
       brasseur: R.brasseur === undefined ? 'Moi' : R.brasseur,
       ...(R.imp ? { imp: 1, est: R.impd && R.impd.est } : {}),
-      recipe: JSON.parse(JSON.stringify(R))
+      recipe: JSON.parse(JSON.stringify(source))
     },
     i = S.biblio.findIndex(x => x.id === R.id),
     oy = i >= 0 ? String((S.biblio[i].recipe && S.biblio[i].recipe.date) || S.biblio[i].date || '').slice(0, 4) : '';
@@ -5902,8 +5912,8 @@ document.addEventListener('click', async e => {
   if (d.s && e.target.closest('#nav')) {
     if (brewNavigation.plain(e)) show(d.s);
   }
-  else if (e.target.id === 'calc') adjust();
-  else if (e.target.closest && e.target.closest('#brew')) brNew();
+  else if (e.target.closest?.('#calc')) adjust();
+  else if (e.target.closest && e.target.closest('#brew')) R.pgDesign ? PgDesigner.brew() : brNew();
   else if (e.target.id === 'dbsave' || e.target.id === 'dbst' || (e.target.closest && e.target.closest('.hw'))) saveAll();
   else if (e.target.id === 'newrec') newRecipe();
   else if (d.bview !== undefined) {
@@ -6196,6 +6206,7 @@ document.addEventListener('input', e => {
       if (!isNaN(v)) {
         R[d.r] = v;
         tgtCursor(d.r === 'ogT' ? 'og' : 'ibu', v);
+        if(R.pgDesign)refresh();
       }
       save();
       return;
@@ -6243,6 +6254,7 @@ document.addEventListener('input', e => {
     save();
   } else if (d.e) {
     S.kv.equip[d.e] = d.e === 'name' ? t.value : eIn(d.e, parseFloat(t.value) || 0);
+    if(d.e==='vol' && R.pgDesign)R.pgDesign.plan.kettles[R.pgDesign.side].litres=S.kv.equip.vol;
     refresh();
     updParams();
     save();

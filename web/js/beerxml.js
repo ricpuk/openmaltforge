@@ -440,7 +440,7 @@ function bxLock() {
         `<div class="bxban noprint">🔒 Recette importée de ${(R.impd && R.impd.src) || 'Beer.xml'}${R.brasseur ? ' (' + hh(R.brasseur) + ')' : ''} : <b>lecture seule</b>. Pour la modifier, copiez-la d’abord. <button data-bcopycur="1">📄 Copier pour modifier</button></div>`
       );
     main.querySelectorAll('input,select,textarea,button').forEach(e => {
-      if (!e.closest('.bxban') && e.id !== 'newrec') e.disabled = true;
+      if (!e.closest('.bxban') && !['newrec','pgnew','pgtype'].includes(e.id)) e.disabled = true;
     });
   };
   apply();

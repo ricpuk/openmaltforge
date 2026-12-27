@@ -21,6 +21,7 @@ const PartiGyle = (() => {
     const target = Number(recipe.ogT);
     if (!Number.isFinite(target) || target <= 1) return null;
     if (isPair(recipe)) return target;
+    if(recipe.pgDesign)return target;
     if (recipe.bid || !recipe.id) return null;
     if(recipe.pgComponent)return target;
     return batches.some(b => b.rid === recipe.id && isPair(b.recipe)) ? target : null;
@@ -615,6 +616,7 @@ const PartiGyle = (() => {
   }
   function library(main){
     const items=parents(S.biblio,brList());
+    const designs=S.biblio.filter(x=>x.recipe.pgDesign);
 
     const panel=document.createElement('div');
     panel.className='panel noprint';
@@ -626,155 +628,28 @@ const PartiGyle = (() => {
     add.style='display:inline-block;background:#164f42;color:white;padding:10px 16px;border-radius:8px;font-weight:bold';
     add.onclick=e=>{if(brewNavigation.plain(e))editParent()};
     panel.append(add);
+    for(const rec of designs){
+      const link=document.createElement('a');
+      link.href=brewNavigation.recordPath('recipes',rec.id,rec.name);
+      link.style='display:block;padding:10px;color:inherit';
+      link.textContent=rec.name+' · Open in Designer';
+      link.onclick=e=>{if(brewNavigation.plain(e))bxOpen(rec)};
+      panel.append(link);
+    }
     for(const item of items){
       const link=document.createElement('a');
       link.href='/recipes/'+encodeURIComponent(item.owner.id)+'/pg~'+encodeURIComponent(item.second.id);
       link.style='display:block;padding:10px;color:inherit';
-      link.innerHTML='<strong>'+esc(item.name)+'</strong> · '+(item.saved?'Edit or brew':'Review draft from linked batches');
+      link.innerHTML='<strong>'+esc(item.name)+'</strong> · '+(item.saved?'Copy to Designer':'Design from linked batches');
       link.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();editParent(item.owner.id,item.second.id)}};
       panel.append(link);
     }
     main.prepend(panel);
   }
   function editParent(id,secondary){
-    const fresh=!id;
-    const malt=S.malts.find(m=>m.potentiel>0 && /pils/i.test(m.name)) || S.malts.find(m=>m.potentiel>0);
-    const item=fresh?{name:'',saved:{pair:newPair(brId,malt?.name||'')}}:parents(S.biblio,brList()).find(x=>x.owner.id===id && x.second.id===secondary);
-    if(!item)return;
-    const {saved}=item;
-    const pair=saved?copy(saved.pair):template(item.pair,model(item.pair));
-    const p=model(pair), grist=pair[0].recipe.malts, lookup=n=>find('malts',n);
-    const data={name:item.name,p,pair};
-    const root=document.createElement('dialog');
-    root.style='width:min(1040px,96vw);height:92dvh;max-height:92dvh;border:0;border-radius:16px;background:#f3f2ec;color:#193e37;padding:0';
-    document.body.append(root);
-    const host=document.createElement('div');
-    root.append(host);
-    const ui=host.attachShadow({mode:'open'}), q=s=>ui.querySelector(s);
-    const grid=(prefix,rows)=>'<div class="grid">'+fields(prefix,rows)+'</div>';
-    const ingredients=(i,key)=>'<div data-group="'+i+'.'+key+'">'+group(i,key)+'</div>';
-    const group=(i,key)=>pair[i].recipe[key].map((row,j)=>'<div>'+grid('pair.'+i+'.recipe.'+key+'.'+j+'.',
-      [['n',key==='malts'?'Malt':key==='hops'?'Hop':'Yeast'],['p',key==='malts'?'Base g (ratio)':'Amount g',0,100000],
-       ...(key==='hops'?[['use','Use'],['t','Time min',0,10000]]:[])])+
-      '<button type="button" data-remove="'+j+'">Remove</button></div>').join('')+
-      '<button type="button" data-add>+ Add '+({malts:'malt',hops:'hop',yeasts:'yeast'})[key]+'</button>';
-    const lists=['malts','hops','yeasts'].map(key=>'<datalist id="catalog-'+key+'">'+
-      S[key].map(x=>'<option value="'+esc(x.name)+'"></option>').join('')+'</datalist>').join('');
-    ui.innerHTML='<style>'+css+'</style><form>'+lists+'<header><h1>'+(fresh?'New parti-gyle recipe':'Parti-gyle recipe')+'</h1><button type="button" id="close">Close</button></header>'+
-      '<section>'+fields('',[['name','Recipe name']])+
-      '<p>Litres and specific gravity. Grain weights scale to both targets. Brewing saves this recipe and starts two batches with blank readings.</p>'+
-      '<output id="result" aria-live="polite"></output></section>'+
-      '<div class="pair">'+p.kettles.map((k,i)=>'<section><h2>Wort '+(i?'B':'A')+'</h2>'+
-        fields('pair.'+i+'.recipe.',[['name','Beer name']])+
-        fields('p.kettles.'+i+'.',[['label','Equipment']])+
-        grid('p.kettles.'+i+'.',[['litres','Fermenter L',0.01,5000],['target','Target OG',1.001,1.5],['rate','Boil-off L/h',0,100],['minutes','Boil min',1,600],['loss','Loss L',0,500],['dilution','Dilution L',0,500]])+
-        '<details open><summary>Hops and yeast</summary>'+ingredients(i,'hops')+ingredients(i,'yeasts')+'</details></section>').join('')+'</div>'+
-      '<section><h2>Shared grain and mash</h2>'+ingredients(0,'malts')+
-      fields('p.',[['schedule','Mash schedule']])+
-      '<div id="rests">'+restRows()+'</div>'+
-      grid('p.',[['strike','Strike L',0.01,5000],['yieldPct','Efficiency %',0.01,100],['retention','Retention L/kg',0,5],['dead','Dead space L',0,500],['kettles.0.sourceSG','First runnings SG',1,1.5],['kettles.1.sourceSG','Second runnings SG',1,1.5]])+
-      '<div id="allocation"></div></section><footer><span id="status" role="status"></span><button type="button" id="save">Save recipe</button><button type="button" class="primary" id="brew">Brew recipe</button></footer></form>';
-    function restRows(){
-      return p.rests.map((_,i)=>grid('p.rests.'+i+'.',[['0','Rest '+(i+1)+' °C',0,100],['1','Time min',0,600],['2','Ramp °C',0,100],['3','Hold °C',0,100]])+'<button type="button" data-rest="'+i+'">Remove rest</button>').join('')+
-        '<button type="button" id="addRest">+ Add rest</button>';
-    }
-    let dirty=false,busy=false;
-    const update=()=>{
-      const proposal=draft(p,grist,lookup);
-      const {error,a,predicted}=proposal;
-      q('#result').textContent=error || 'Predicted OG · A '+fmt(predicted.rows[0].og,3)+' · B '+fmt(predicted.rows[1].og,3)+' · '+fmt(a.kg,3)+' kg grain · '+fmt(a.sparge,2)+' L sparge';
-      q('#allocation').innerHTML=allocationHtml(p,grist,lookup);
-      q('#save').disabled=q('#brew').disabled=!!error;
-    };
-    function bind(scope){
-      for(const el of scope.querySelectorAll('[data-path]')){
-        const path=el.dataset.path.split('.'),key=path.pop(),obj=path.reduce((v,k)=>v[k],data);
-        if(key==='n')el.setAttribute('list','catalog-'+path[3]);
-        el.value=obj[key]??'';
-        el.required=!['2','3','t','use'].includes(key) && !(key==='p' && el.dataset.path.includes('.yeasts.'));
-        el.oninput=()=>{
-          obj[key]=el.type==='number'?numeric(el.value):el.value;
-          changed();
-        };
-      }
-    }
-    function changed(){
-      dirty=true;q('#status').textContent='Unsaved changes';update();
-    }
-    bind(ui);
-    ui.onclick=e=>{
-      const btn=e.target.closest('button');
-      if(!btn)return;
-      const box=btn.closest('[data-group]');
-      if(box){
-        const [i,key]=box.dataset.group.split('.');
-        const rows=pair[i].recipe[key];
-        if(btn.hasAttribute('data-add'))rows.push(key==='hops'?{n:'',p:10,t:60,use:'Ébullition'}:{n:'',p:key==='malts'?1000:''});
-        else rows.splice(+btn.dataset.remove,1);
-        box.innerHTML=group(i,key);bind(box);changed();
-        if(btn.hasAttribute('data-add'))box.querySelectorAll('input[type=text]')[key==='hops'?(rows.length-1)*2:rows.length-1].focus();
-      }else if(btn.closest('#rests')){
-        const mash=pair[0].recipe.mash;
-        if(btn.id==='addRest'){
-          const idx=mash.findIndex(x=>x.role||x.cold);
-          mash.splice(idx<0?mash.length:idx,0,{k:'Mash',t:66,m:60,role:''});
-          p.rests.push([66,60,'','']);
-        }else{
-          const idx=+btn.dataset.rest;
-          mash.splice(mash.indexOf(restsOf(pair[0].recipe)[idx]),1);
-          p.rests.splice(idx,1);
-        }
-        q('#rests').innerHTML=restRows();bind(q('#rests'));changed();
-      }
-    };
-    const leave=()=>!busy && (!dirty || confirm('Discard recipe changes?'));
-    const close=follow=>{brewNavigation.closed(follow);root.close()};
-    root.onclose=()=>root.remove();
-    root.oncancel=e=>{e.preventDefault();if(leave())close(false)};
-    q('#close').onclick=()=>{if(leave())close(false)};
-    q('form').onsubmit=e=>e.preventDefault();
-    async function commit(brew){
-      if(busy)return;
-      for(const el of ui.querySelectorAll('input:invalid'))el.closest('details')?.setAttribute('open','');
-      if(!q('form').reportValidity())return;
-      if(!READY || !DB){q('#status').textContent='Database unavailable';return}
-      let additions=[];
-      if(fresh){
-        try{additions=components(template(pair,p),lookup,brToday())}
-        catch(err){q('#status').textContent=err.message;return}
-        [id,secondary]=additions.map(r=>r.id);
-      }
-      const owner=additions[0]||S.biblio.find(r=>r.id===id);
-      if(!owner){q("#status").textContent="Reopen the library to refresh this recipe.";return}
-      const previous=owner.pgParents,pending=PEND;
-      let created=[];
-      busy=true;host.inert=true;
-      try{
-        S.biblio.push(...additions);
-        const entry={secondary,name:data.name,pair:template(pair,p)};
-        owner.pgParents=[...(previous||[]).filter(x=>x.secondary!==secondary),entry];
-        if(brew){
-          created=createPlan(entry.pair,model(entry.pair),lookup,brToday(),brId,brVerNext);
-          brList().push(...created);
-        }
-        PEND=true;
-        if(await persist()!=='ok')throw Error('Save failed. Reload before retrying.');
-      }catch(err){
-        for(const row of additions){const i=S.biblio.indexOf(row);if(i>=0)S.biblio.splice(i,1)}
-        if(previous)owner.pgParents=previous;else delete owner.pgParents;
-        for(const b of created){const i=brList().indexOf(b);if(i>=0)brList().splice(i,1)}
-        PEND=pending;q('#status').textContent=err.message;return;
-      }finally{busy=false;host.inert=false}
-      dirty=false;
-      biblio();
-      if(brew){close(true);show('brassins');open(created)}
-      else if(fresh)close(false);
-      else q('#status').textContent='Recipe saved';
-    }
-    q('#save').onclick=()=>commit(false);
-    q('#brew').onclick=()=>commit(true);
-    update();root.showModal();
-    brewNavigation.opened(fresh?{kind:'newParent'}:{kind:'parent',id,secondary},()=>root.close(),leave);
+    if(!id)return PgDesigner.start();
+    const item=parents(S.biblio,brList()).find(x=>x.owner.id===id && x.second.id===secondary);
+    if(item)PgDesigner.start(item);
   }
   function choose(){
     const list=brList().filter(b=>!isPair(b.recipe) && !b.clos).reverse();

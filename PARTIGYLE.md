@@ -35,23 +35,21 @@ Estimate the first and second runnings SG. The planner solves each blend using t
 
 **Create two batches from plan** scales the grist in its existing proportions using catalog potentials and estimated mash efficiency. The water calculation covers collection, grain retention and mash dead space. Check assumptions before brewing, especially if using adjunct sugar, extract or unequal temperature bases. The new pair has no measurements or inventory deductions. **Save both batches** edits the open pair instead.
 
-## Reusable recipes
+## Designer
 
-Choose **+ New parti-gyle recipe** in Recipes or open `/recipes/new/parti-gyle`.
-Name the recipe and both beers, adjust the starter grain, mash and kettle
-settings and add hops and yeast. Save recipe creates the two library entries
-and their shared plan without creating any batches.
+Open /designer and select **Recipe type → Parti-gyle** to use the current
+recipe as wort A, or choose **+ New parti-gyle recipe** for a fresh draft.
+Wort A and Wort B use the normal ingredient and schedule controls. Both
+tabs edit the same grain bill, mash rests and water. Each retains its own
+hops, yeast, fermentation, boil and kettle settings. The optional kettle
+selector reuses saved boil-off, dilution and loss settings by kettle name.
 
+Check efficiency and runnings gravities under shared extraction settings.
+The current grain estimate assumes the target blend proportions and final
+volumes. **Scale grain** fits the grain weights to both targets. The model
+assumes grain supplies the extract. Check sugar and extract additions manually.
 
-Open Recipes and choose the parti-gyle above the library list. Each distinct
-pair of linked library recipes gets a draft from its latest linked brew.
-Save recipe stores an independent plan on the primary library entry under
-`pgParents`, keyed by the secondary recipe ID. Keep both library entries.
-Changes to their standalone recipes do not update a saved parent.
-
-Brew recipe saves the plan and adds two linked, planned batches in one save.
-Base grain weights set the proportions. The planner scales the grist and
-sparge water for both targets and keeps hop and yeast amounts as entered.
-Check the assumed runnings gravities and efficiency before brewing. Predictions
-use the saved split or, for older brews with no exchange recorded, an estimate
-from pre-boil samples. Actual OG is always a separate reading.
+**Save recipe** stores one Library entry. **Brew both** scales and saves the
+recipe and creates two linked planned batches with blank readings and no
+inventory deductions. Earlier linked pairs and legacy saved plans can be
+copied into Designer from Recipes. Their original records stay separate.

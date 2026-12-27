@@ -67,6 +67,7 @@ function rvHtml(b) {
  <footer class="rvf"><button class="rvc">Fermer</button>${R.imp ? '<button class="rvcp go" data-bcopy="' + S.biblio.indexOf(b) + '">📄 Copier pour modifier</button>' : '<button class="rvo go">✎ Ouvrir dans la conception</button>'}</footer></div>`;
 }
 function rvOpen(i) {
+  if(S.biblio[i]?.recipe.pgDesign)return bxOpen(S.biblio[i]);
   const b = S.biblio[i];
   if (!b) return;
   const d = document.createElement('div');
