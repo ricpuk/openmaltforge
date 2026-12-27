@@ -193,8 +193,14 @@ const PartiGyle = (() => {
     result.collect = [rows[0].strong+rows[1].strong, rows[0].weak+rows[1].weak];
     if(result.available){
       result.left=result.available.map((v,i)=>v-result.collect[i]);
-      const missed=result.left.findIndex(v=>v < -0.0001);
-      if(missed>=0)result.issue='The targets need '+(-result.left[missed]).toFixed(2)+' L more '+(missed?'second':'first')+' runnings than collected. Adjust grain, recipe volumes or targets.';
+      result.runningsStatus=result.left.map((v,i)=>{
+        const label=(i?'Second':'First')+' runnings · ';
+        if(Math.abs(v)<=0.0001)return label+'fully used';
+        const amount=Math.abs(v)<0.005?'under 0.01':Math.abs(v).toFixed(2);
+        return label+amount+' L '+(v<0?'short':'unused');
+      }).join(' / ');
+      if(result.left.some(v=>v < -0.0001))result.issue=result.runningsStatus+
+        '. Swapping runnings would change the target gravity.';
       return result;
     }
     if (p.kettles.every(k=>valid(k.initial,0.001))) {
@@ -233,7 +239,7 @@ const PartiGyle = (() => {
     if(a.source)html+='<p>After strike, add '+f(a.beforeFirst)+' L before collecting the first runnings and '+f(a.beforeSecond)+' L before the second. Mix thoroughly before each draw.</p>';
     if (a.issue) html+=warning(a.issue);
     else {
-      if(a.left)html+='<p>Unused · '+f(Math.max(0,a.left[0]))+' L first and '+f(Math.max(0,a.left[1]))+' L second.</p>';
+      if(a.left)html+='<p>'+a.runningsStatus+'</p>';
       else html+='<p><b>Collect separately</b> · '+f(a.collect[0])+' L first and '+f(a.collect[1])+
         ' L second. Split each collection between kettles as shown above.</p>';
       if (a.remaining) {

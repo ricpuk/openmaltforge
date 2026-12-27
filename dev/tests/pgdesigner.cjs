@@ -119,7 +119,7 @@ const smaller=JSON.parse(JSON.stringify(r));
 smaller.pgDesign.plan.kettles.forEach(k=>k.litres-=1);
 const targets=smaller.pgDesign.plan.kettles.map(k=>k.litres);
 designer.update(smaller);
-assert.match(select('#pgresult').textContent,/⚠ 2[.]75 L of runnings left unused/);
+assert.match(select('#pgresult').textContent,/⚠ First runnings .*Second runnings/);
 assert.deepEqual(smaller.pgDesign.plan.kettles.map(k=>k.litres),targets);
 assert.equal(r.mash[0].t,65);
 assert.equal(profile.settings.collection.length,2);

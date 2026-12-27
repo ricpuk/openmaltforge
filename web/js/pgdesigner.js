@@ -390,9 +390,8 @@ const PgDesigner = (() => {
       const result=$('#pgresult');
       result.textContent=(a?.supply?a.supply.toFixed(1)+' L-points available · ':'')+
         (next.error||'Blend ready · '+a.volume.toFixed(2)+' L pre-boil');
-      const unused=a?.left?.reduce((sum,v)=>sum+v,0);
       if(next.error)result.textContent='⚠ '+result.textContent;
-      else if(unused>=0.005)result.textContent+=' · ⚠ '+unused.toFixed(2)+' L of runnings left unused.';
+      else if(a?.runningsStatus)result.textContent+=' · '+(a.left.some(v=>v>0.0001)?'⚠ ':'')+a.runningsStatus;
     }else if(next.error){
       $('#pgresult').textContent=next.error;
     }else{
