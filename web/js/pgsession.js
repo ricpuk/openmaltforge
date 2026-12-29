@@ -1,0 +1,226 @@
+// One mash and two independent kettle clocks. Store start timestamps, never tick counts.
+const PgSession=(()=>{
+  const minute=60000, sessions=new Map();
+  const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  function schedule(pair,p){
+    const rests=p.rests.filter(x=>+x[1]>0).map(x=>({
+      name:'Rest at '+x[0]+' °C',duration:x[1]*minute,events:[]
+    }));
+    return [rests,...pair.map(({recipe:r},i)=>{
+      const duration=+p.kettles[i].minutes*minute;
+      const events=(r.hops||[]).filter(h=>h.n && !/dry hop/i.test(h.use)).map(h=>{
+        const boil=!h.use||['Ébullition','Boil'].includes(h.use);
+        const left=h.use==='First Wort'?duration:boil?Math.min(duration,Math.max(0,+h.t||0)*minute):0;
+        const use=boil?'':h.use+' · ';
+        return {left,label:use+(h.p??h.g??'')+' g '+h.n};
+      }).sort((a,b)=>b.left-a.left);
+      return [{name:'Boil',duration,events},{name:'Chilling',duration:null,events:[]},
+        {name:'Pitch yeast',duration:null,events:[],yeast:(r.yeasts||[]).map(y=>y.n).join(', ')}];
+    })];
+  }
+  function fresh(steps,index=0){
+    return {steps,index,elapsed:0,start:null,started:false,fired:[],due:[]};
+  }
+  function elapsed(c,now){return c.elapsed+(c.start===null?0:Math.max(0,now-c.start))}
+  function tick(c,now){
+    if(c.start===null)return;
+    const step=c.steps[c.index];
+    if(step.duration===null)return;
+    const left=step.duration-elapsed(c,now);
+    step.events.forEach((e,i)=>{
+      if(left<=e.left&&!c.fired.includes(i)){
+        c.fired.push(i);
+        c.due.push(e.label);
+      }
+    });
+    if(left<=0){
+      c.start=null;
+      c.elapsed=step.duration;
+      c.due.push(step.name+' finished');
+    }
+  }
+  function change(c,action,now){
+    tick(c,now);
+    const step=c.steps[c.index];
+    if(action==='ack')c.due=[];
+    if(!step)return;
+    if(action==='start' && c.start===null && (step.duration===null||c.elapsed<step.duration)){
+      c.start=now;c.started=true;
+    }
+    if(action==='pause' && c.start!==null){c.elapsed=elapsed(c,now);c.start=null}
+    if(action==='next')Object.assign(c,fresh(c.steps,c.index+1));
+    if(action==='more'||action==='less'){
+      c.adjusted=true;
+      if(step.duration!==null && (!c.started||c.start!==null||c.elapsed<step.duration))
+        step.duration=Math.max(minute,step.duration+(action==='more'?minute:-minute));
+    }
+    tick(c,now);
+  }
+  function time(ms){
+    const s=Math.max(0,Math.ceil(ms/1000));
+    return [Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':');
+  }
+  const names=['Shared mash','Wort A','Wort B'];
+  let audio,lock,requesting=false;
+  async function wake(){
+    if(!navigator.wakeLock||requesting)return;
+    const active=[...sessions.values()].some(s=>s.clocks.some(c=>c.start!==null||c.due.length));
+    if(!active && lock){lock.release().catch(()=>{});lock=null}
+    if(!active||document.hidden||lock)return;
+    requesting=true;
+    try{
+      lock=await navigator.wakeLock.request('screen');
+      lock.onrelease=()=>{lock=null};
+    }catch{}finally{requesting=false}
+  }
+  function unlock(){
+    try{
+      audio??=new (window.AudioContext||window.webkitAudioContext)();
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+    }catch{}
+  }
+  function beep(i){
+    if(!audio)return;
+    for(let n=0;n<3;n++){
+      const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+n*.32;
+      osc.frequency.value=[530,740,990][i];
+      gain.gain.setValueAtTime(.001,t);
+      gain.gain.exponentialRampToValueAtTime(.28,t+.02);
+      gain.gain.exponentialRampToValueAtTime(.001,t+.26);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);osc.stop(t+.27);
+    }
+  }
+  const button=(action,label)=>'<button type="button" data-action="'+action+'">'+label+'</button>';
+  function controls(c,i,title){
+    const s=c.steps[c.index],running=c.start!==null;
+    const done=s && s.duration!==null && !running && c.elapsed>=s.duration;
+    const upcoming=s?.events.filter((e,j)=>!c.fired.includes(j))||[];
+    const pitch=i && c.index===2;
+    const next=i?[done?'Start chilling':'End boil early','Ready to pitch','Mark pitched'][c.index]:'Next rest';
+    return '<small>'+names[i]+(title?' · '+escape(title):'')+'</small><h3>'+escape(s?.name||(i?'Pitched':'Mash complete'))+'</h3>'+
+      '<strong class="clock"></strong><span class="mode">'+(s?(done?'Finished':running?'Running':c.started?'Paused':'Ready'):'')+'</span>'+
+      (s?.yeast?'<p>'+escape(s.yeast)+'</p>':'')+
+      (c.due.length?'<div role="alert" class="warn"><b>'+names[i]+'</b> · '+c.due.map(escape).join(' · ')+button('ack','Acknowledge')+'</div>':'')+
+      '<div class="buttons">'+
+      (s&&!done&&!pitch?button(running?'pause':'start',running?'Pause':c.started?'Resume':i===0?'Start rest':c.index===0?'Start boil':'Start chilling'):'')+
+      (s&&s.duration!==null&&!done?button('less','−1 min')+button('more','+1 min'):'')+
+      (s&&!c.due.length?button('next',i?next:c.index===c.steps.length-1?'Finish mash':next):'')+
+      button('reset','Reset')+'</div>'+
+      (upcoming.length?'<div class="hops">'+upcoming.map(e=>'<div>'+time(e.left)+' left · '+escape(e.label)+'</div>').join('')+'</div>':'')+
+      (!i && s?'<p>'+c.steps.slice(c.index+1).map(x=>escape(x.name)+' · '+time(x.duration)).join(' → ')+'</p>':'');
+  }
+  function mount(ui,pair,p){
+    const key='omf.brew.v1.'+JSON.stringify(pair.map(b=>b.id));
+    const host=document.createElement('div');
+    ui.querySelector('header').after(host);
+    host.innerHTML='<style>.timelines .clock{font:700 32px monospace;margin-right:12px}.timelines .buttons,.timelines .tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.timelines .hops{line-height:1.75}.timelines .warn button{margin-top:8px}.timelines h3{margin-top:6px}.timelines .buttons button:first-child{background:#164f42;color:white}.timelines .mode{font-size:14px}</style>'+
+      '<div class="timelines"><h2>Brew session</h2><div class="tools">'+button('test','Test sound')+
+      ('Notification' in window?button('notify','Enable notifications'):'')+'</div>'+
+      '<p class="notice"></p><p>Keep this tab open for alarms. Start each rest at temperature and each boil when it begins. Timers are saved on this browser.</p>'+
+      '<section></section><div class="pair"><section></section><section></section></div></div>';
+    const cards=[...host.querySelectorAll('section')],notice=host.querySelector('.notice');
+    const titles=['',...pair.map(b=>b.recipe.name)];
+    let session=sessions.get(key);
+    if(!session){
+      let stored;
+      try{stored=JSON.parse(localStorage.getItem(key))}catch{}
+      const clocks=schedule(pair,p).map((steps,i)=>{
+        const saved=stored?.clocks?.[i];
+        return saved?.started||saved?.index||saved?.adjusted?saved:fresh(steps);
+      });
+      session={clocks,notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
+      sessions.set(key,session);
+    }
+    const {clocks,last,messages,badges}=session;
+    clearInterval(session.interval);
+    if(!audio&&clocks.some(c=>c.start!==null||c.due.length))
+      notice.textContent='Session restored. Tap Test sound to enable alarms again.';
+    const persist=()=>{
+      try{localStorage.setItem(key,JSON.stringify({clocks,notify:session.notify}))}
+      catch{notice.textContent='Browser storage unavailable. Keep this page open to retain timers.'}
+    };
+    const notifications=host.querySelector('[data-action="notify"]');
+    function syncNotify(){
+      if(notifications)notifications.textContent=session.notify?'Disable notifications':'Enable notifications';
+    }
+    syncNotify();
+    const draw=i=>{cards[i].innerHTML=controls(clocks[i],i,titles[i])};
+    function refresh(){
+      const now=Date.now();
+      clocks.forEach((c,i)=>{
+        const before=c.due.length;
+        tick(c,now);
+        if(c.due.length!==before){draw(i);persist();last[i]=0;messages[i]?.close()}
+        const step=c.steps[c.index];
+        const counter=cards[i].querySelector('.clock');
+        counter.textContent=!step||(i && c.index===2)?'':time(step.duration===null?elapsed(c,now):step.duration-elapsed(c,now));
+        if(c.due.length){
+          const text=names[i]+' · '+c.due.join(' · ');
+          if(now-last[i]>=10000){
+            beep(i);
+            if(!last[i]&&session.notify&&window.Notification?.permission==='granted'){
+              try{messages[i]=new Notification(names[i],{body:c.due.join(' · '),tag:key+i})}
+              catch{notice.textContent='System notifications unavailable. Use in-app alarms.'}
+            }
+            last[i]=now;
+          }
+          if(!host.isConnected && !badges[i]){
+            const badge=document.createElement('button');
+            badge.style='position:fixed;z-index:99999;left:8px;max-width:95vw;background:#80470c;color:white;padding:10px;bottom:'+(12+65*i)+'px';
+            badge.onclick=()=>act(i,'ack');
+            document.body.append(badge);badges[i]=badge;
+          }
+          if(badges[i])badges[i].textContent=text+' · Acknowledge';
+        }
+        if(!c.due.length||host.isConnected){badges[i]?.remove();badges[i]=null}
+      });
+      if(!host.isConnected && !clocks.some(c=>c.start!==null||c.due.length)){
+        clearInterval(session.interval);sessions.delete(key);
+      }
+    }
+    function act(i,action){
+      refresh();
+      const c=clocks[i],s=c.steps[c.index];
+      if(action==='next'&&c.due.length)return;
+      if(action==='reset'){
+        if(!confirm('Reset '+names[i]+' only and reload its schedule?'))return;
+        clocks[i]=fresh(schedule(pair,p)[i]);
+      }else{
+        if(action==='next' && s.duration!==null && elapsed(c,Date.now())<s.duration &&
+          !confirm('Finish '+names[i]+' · '+s.name+' early and skip remaining alarms?'))return;
+        change(c,action,Date.now());
+        if(action==='next' && i && c.index===1)change(c,'start',Date.now());
+      }
+      messages[i]?.close();messages[i]=null;last[i]=0;
+      draw(i);persist();refresh();wake();
+    }
+    host.onclick=async e=>{
+      const action=e.target.dataset.action;
+      if(!action)return;
+      unlock();
+      if(action==='test'){
+        beep(1);notice.textContent=audio?'Sound test sent. Check device volume.':'Audio unavailable in this browser.';
+        return;
+      }
+      if(action==='notify'){
+        try{session.notify=!session.notify && await Notification.requestPermission()==='granted'}
+        catch{session.notify=false}
+        notice.textContent=session.notify?'Notifications enabled.':'Notifications off. In-app alarms remain active.';
+        syncNotify();persist();return;
+      }
+      act(cards.indexOf(e.target.closest('section')),action);
+    };
+    clocks.forEach((_,i)=>draw(i));
+    refresh();wake();session.interval=setInterval(refresh,500);
+    return rests=>{
+      p.rests=rests;
+      const c=clocks[0];
+      if(!c.started&&!c.index&&!c.adjusted){
+        clocks[0]=fresh(schedule(pair,p)[0]);draw(0);refresh();
+      }
+    };
+  }
+  if(typeof document!=='undefined')document.addEventListener('visibilitychange',wake);
+  return {mount,schedule,fresh,change,tick,time};
+})();

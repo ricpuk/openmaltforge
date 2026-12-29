@@ -528,7 +528,9 @@ const PartiGyle = (() => {
     let dirty=false,busy=false,otherEdits=false;
     const locked=pair.some(b=>b.clos);
     const sources=preview?[]:pairs(brList()).filter(row=>row[0].id!==pair[0].id);
+    let syncMash;
     const update=()=>{
+      syncMash?.(p.rests);
       const g=pair[0].recipe.malts.reduce((s,x)=>s+Number(x.p??x.g),0)/1000;
       const proposal=draft(p,pair[0].recipe.malts,lookup);
       q('#prediction').innerHTML=summary(p,pair[0].recipe.malts,lookup,proposal);
@@ -611,6 +613,8 @@ const PartiGyle = (() => {
     q('form').onsubmit=e=>e.preventDefault();
     root.showModal();
     if(preview)return;
+    // Keep the live boil lengths independent of edits to the next brew.
+    if(!locked && isPair(pair[0].recipe))syncMash=PgSession.mount(ui,pair,model(pair));
     brewNavigation.opened({kind:'pair',ids:pair.map(b=>b.id)},()=>root.close(),leave);
     ui.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>{if(leave()){dismiss(true);brOpen(pair[+btn.dataset.open])}});
     if(!isPair(pair[0].recipe))q('#repeat').disabled=true;
