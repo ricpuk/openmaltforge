@@ -32,23 +32,34 @@ const PgSession=(()=>{
     })];
   }
   // Keep the hop indexes stable when a reminder is edited or an older clock resumes.
-  const reminders=[
-    ['mash',0,10,'Mash pH · min into first rest','Measure mash pH'],
-    ['phA',1,0,'A · pH, min into boil','Measure kettle pH'],
-    ['phB',2,0,'B · pH, min into boil','Measure kettle pH'],
-    ['chillA',1,15,'A · chiller, min left','Start chiller recirculation for sanitation'],
-    ['chillB',2,15,'B · chiller, min left','Start chiller recirculation for sanitation']
+  const presets=[
+    ['mash',0,10,'Mash pH','Measure mash pH'],
+    ['phA',1,0,'Wort A · pH','Measure kettle pH'],
+    ['phB',2,0,'Wort B · pH','Measure kettle pH'],
+    ['chillA',1,15,'Wort A · chiller','Start chiller recirculation for sanitation'],
+    ['chillB',2,15,'Wort B · chiller','Start chiller recirculation for sanitation']
   ];
-  function configure(c,i,settings){
-    const step=i?c.steps[0]:c.steps.find(x=>!x.rinse);
+  function preset([key,lane,minutes,,label]){
+    return {key,lane,minutes,label,when:key.startsWith('chill')?'left':'after'};
+  }
+  function restoreTimers(stored){
+    if(stored?.timers)return stored.timers;
+    if(!stored?.settings)return [];
+    return presets.map(preset).map(t=>({...t,minutes:stored.settings[t.key]??t.minutes}))
+      .filter(t=>t.minutes!=='');
+  }
+  function target(c,i){return i?c.steps[0]:c.steps.find(x=>!x.rinse)}
+  function configure(c,i,timers){
+    const step=target(c,i);
     if(!step)return;
     step.events=step.events.filter(e=>!e.key);
-    for(const [key,lane,fallback,,label] of reminders){
-      const value=settings[key]??fallback;
-      if(i!==lane||value==='')continue;
-      const ms=value*minute;
-      step.events.push(key.startsWith('chill')?{key,label,left:ms}:{key,label,after:ms});
-    }
+    for(const t of timers)if(t.lane===i)
+      step.events.push({key:t.key,label:t.label,[t.when]:t.minutes*minute});
+  }
+  function countdown(label,minutes,now){
+    const c=fresh([{name:label,duration:Math.round(minutes*minute),events:[]}]);
+    change(c,'start',now);
+    return c;
   }
   function remaining(step,e){
     return e.after==null?Math.min(step.duration,e.left):Math.max(0,step.duration-e.after);
@@ -119,7 +130,7 @@ const PgSession=(()=>{
     if(!audio)return;
     for(let n=0;n<3;n++){
       const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+n*.32;
-      osc.frequency.value=[530,740,990][i];
+      osc.frequency.value=[530,740,990][i]??660;
       gain.gain.setValueAtTime(.001,t);
       gain.gain.exponentialRampToValueAtTime(.28,t+.02);
       gain.gain.exponentialRampToValueAtTime(.001,t+.26);
@@ -131,6 +142,10 @@ const PgSession=(()=>{
   function controls(c,i,title){
     const s=c.steps[c.index],running=c.start!==null;
     const done=s && s.duration!==null && !running && c.elapsed>=s.duration;
+    if(i>=3)return '<div class="buttons"><b>'+escape(s.name)+'</b><strong class="clock"></strong>'+
+      (c.due.length?'<span class="warn" role="alert">Time up</span>'+button('ack','Acknowledge'):
+        done?button('restart','Restart'):button(running?'pause':'start',running?'Pause':'Resume'))+
+      button('remove','Remove')+'</div>';
     const upcoming=s?.events.filter((e,j)=>!c.fired.includes(e.key??j))
       .map(e=>({...e,left:remaining(s,e)})).sort((a,b)=>b.left-a.left)||[];
     const pitch=i && c.index===2;
@@ -158,10 +173,16 @@ const PgSession=(()=>{
     host.innerHTML='<div class="timelines"><div class="tools">'+button('test','Test sound')+
       ('Notification' in window?button('notify','Enable notifications'):'')+'</div>'+
       '<p class="notice"></p><p>Keep this tab open for alarms. Start each rest at temperature and each boil when it begins. Timers are saved on this browser.</p>'+
-      '<details class="panel"><summary>Brew reminders · pH and chiller</summary>'+
-      '<p>Minutes for this session. Zero means the start for pH or flameout for the chiller. Clear a field to turn it off. Follow your chiller’s sanitation instructions.</p>'+
-      '<div class="grid">'+reminders.map(([key,,,title])=>'<label>'+title+
-        '<input type="number" min="0" max="600" step="1" placeholder="Off" data-remind="'+key+'"></label>').join('')+'</div></details>'+
+      '<details class="panel"><summary>Custom timers &amp; presets</summary>'+
+      '<div class="grid"><label>Preset<select data-pg-timer="preset"><option value="">Custom</option>'+
+      presets.map(t=>'<option value="'+t[0]+'">'+t[3]+'</option>').join('')+'</select></label>'+
+      '<label>Timer name<input data-pg-timer="label" maxlength="100" placeholder="e.g. Whirlpool"></label>'+
+      '<label>Clock<select data-pg-timer="lane"><option value="-1">Start now</option><option value="0">First mash rest</option>'+
+      '<option value="1">Wort A boil</option><option value="2">Wort B boil</option></select></label>'+
+      '<label>Timing<select data-pg-timer="when"><option value="after">From start</option><option value="left">Before end</option></select></label>'+
+      '<label>Minutes<input data-pg-timer="minutes" inputmode="decimal" value="10"></label></div>'+
+      '<div class="buttons">'+button('add','Start timer')+'<span role="status" data-pg-timer="error"></span></div>'+
+      '<div data-pg-timer="list"></div></details><div data-pg-timer="live"></div>'+
       '<section class="panel"></section><div class="pair"><section class="panel"></section><section class="panel"></section></div></div>';
     const cards=[...host.querySelectorAll('section')],notice=host.querySelector('.notice');
     const titles=['',...pair.map(b=>b.recipe.name)];
@@ -183,15 +204,16 @@ const PgSession=(()=>{
         }
         return saved;
       });
-      session={clocks,settings:stored?.settings||{},notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
+      clocks.push(...(stored?.clocks?.slice(3)||[]));
+      session={clocks,timers:restoreTimers(stored),notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
       sessions.set(key,session);
     }
-    const {clocks,last,messages,badges,settings}=session;
+    const {clocks,last,messages,badges,timers}=session;
     clearInterval(session.interval);
     if(!audio&&clocks.some(c=>c.start!==null||c.due.length))
       notice.textContent='Session restored. Tap Test sound to enable alarms again.';
     const persist=()=>{
-      try{localStorage.setItem(key,JSON.stringify({clocks,settings,notify:session.notify}))}
+      try{localStorage.setItem(key,JSON.stringify({clocks,timers,notify:session.notify}))}
       catch{notice.textContent='Browser storage unavailable. Keep this page open to retain timers.'}
     };
     const notifications=host.querySelector('[data-action="notify"]');
@@ -212,11 +234,11 @@ const PgSession=(()=>{
         if(progress && step?.duration)progress.value=elapsed(c,now);
         counter.textContent=!step||(i && c.index===2)?'':time(step.duration===null?elapsed(c,now):step.duration-elapsed(c,now));
         if(c.due.length){
-          const text=names[i]+' · '+c.due.join(' · ');
-          if(now-last[i]>=10000){
+          const text=(names[i]||'Timer')+' · '+c.due.join(' · ');
+          if(!last[i]||now-last[i]>=10000){
             beep(i);
             if(!last[i]&&session.notify&&window.Notification?.permission==='granted'){
-              try{messages[i]=new Notification(names[i],{body:c.due.join(' · '),tag:key+i})}
+              try{messages[i]=new Notification(names[i]||'Timer',{body:c.due.join(' · '),tag:key+i})}
               catch{notice.textContent='System notifications unavailable. Use in-app alarms.'}
             }
             last[i]=now;
@@ -239,10 +261,17 @@ const PgSession=(()=>{
       refresh();
       const c=clocks[i],s=c.steps[c.index];
       if(action==='next'&&c.due.length)return;
-      if(action==='reset'){
+      if(action==='remove'){
+        messages[i]?.close();badges[i]?.remove();cards[i].remove();
+        for(const list of [clocks,cards,messages,badges,last])list.splice(i,1);
+        persist();wake();return;
+      }
+      if(action==='restart'){
+        clocks[i]=countdown(s.name,s.duration/minute,Date.now());
+      }else if(action==='reset'){
         if(!confirm('Reset '+names[i]+' only and reload its schedule?'))return;
         clocks[i]=fresh(schedule(pair,p)[i]);
-        configure(clocks[i],i,settings);
+        configure(clocks[i],i,timers);
       }else{
         if(action==='next' && s.duration!==null && elapsed(c,Date.now())<s.duration &&
           !confirm('Finish '+names[i]+' · '+s.name+' early and skip remaining alarms?'))return;
@@ -256,6 +285,11 @@ const PgSession=(()=>{
       const action=e.target.dataset.action;
       if(!action)return;
       unlock();
+      if(action==='add'){field('error').textContent=addTimer();return}
+      if(action==='unschedule'){
+        const [t]=timers.splice(+e.target.dataset.index,1);
+        configure(clocks[t.lane],t.lane,timers);draw(t.lane);listTimers();persist();refresh();return;
+      }
       if(action==='test'){
         beep(1);notice.textContent=audio?'Sound test sent. Check device volume.':'Audio unavailable in this browser.';
         return;
@@ -268,26 +302,73 @@ const PgSession=(()=>{
       }
       act(cards.indexOf(e.target.closest('section')),action);
     };
-    clocks.forEach((c,i)=>{configure(c,i,settings);draw(i)});
-    for(const [key,i,fallback] of reminders){
-      const field=host.querySelector('[data-remind="'+key+'"]');
-      field.value=settings[key]??fallback;
-      field.onchange=()=>{
-        if(!field.checkValidity()){field.reportValidity();return}
-        settings[key]=field.value===''?'':Number(field.value);
-        configure(clocks[i],i,settings);
-        draw(i);persist();refresh();
+    const field=k=>host.querySelector('[data-pg-timer="'+k+'"]');
+    function appendCard(){
+      const card=document.createElement('section');
+      card.className='panel';
+      field('live').append(card);cards.push(card);
+    }
+    function listTimers(){
+      field('list').innerHTML=timers.map((t,j)=>'<div class="buttons">'+
+        '<b>'+names[t.lane]+'</b> '+escape(t.label)+' · '+t.minutes+' min '+
+        (t.when==='left'?'before end':'from start')+
+        ' <button type="button" data-action="unschedule" data-index="'+j+'">Remove</button></div>').join('');
+    }
+    function mode(){
+      const standalone=field('lane').value==='-1';
+      field('when').disabled=standalone;
+      if(standalone)field('when').value='after';
+      host.querySelector('[data-action="add"]').textContent=standalone?'Start timer':'Add reminder';
+    }
+    field('lane').onchange=mode;
+    for(const input of [field('label'),field('minutes')]){
+      input.onkeydown=e=>{
+        if(e.key==='Enter'){
+          e.preventDefault();
+          host.querySelector('[data-action="add"]').click();
+        }
       };
     }
+    field('preset').onchange=()=>{
+      const selected=presets.find(t=>t[0]===field('preset').value);
+      const t=selected?preset(selected):{label:'',lane:-1,minutes:10,when:'after'};
+      for(const k of ['label','lane','minutes','when'])field(k).value=String(t[k]);
+      mode();
+    };
+    function addTimer(){
+      const label=field('label').value.trim(),lane=Number(field('lane').value);
+      const input=field('minutes').value.trim().replace(',','.'),minutes=Number(input);
+      if(!label)return 'Enter a timer name.';
+      if(!input||!Number.isFinite(minutes)||minutes<0||minutes>1440||(lane<0&&minutes*minute<1000))
+        return 'Enter up to 1440 minutes. A countdown must last at least one second.';
+      if(lane===-1){
+        clocks.push(countdown(label,minutes,Date.now()));appendCard();draw(clocks.length-1);
+      }else{
+        const c=clocks[lane],step=target(c,lane),when=field('when').value;
+        if(!step||c.steps[c.index]!==step||elapsed(c,Date.now())>=step.duration)return 'This stage is unavailable or finished.';
+        const offset=when==='left'?step.duration-minutes*minute:minutes*minute;
+        if(offset<0||offset>step.duration)return 'Choose a time within this stage.';
+        if(c.started&&elapsed(c,Date.now())>offset)return 'That time has passed. Choose a later point or start a countdown.';
+        timers.push({key:'custom-'+Date.now()+'-'+Math.random(),lane,label,minutes,when});
+        configure(c,lane,timers);draw(lane);listTimers();
+      }
+      field('preset').value='';field('preset').onchange();
+      persist();refresh();wake();return '';
+    }
+    clocks.forEach((c,i)=>{
+      if(i<3)configure(c,i,timers);else appendCard();
+      draw(i);
+    });
+    mode();listTimers();
     refresh();wake();session.interval=setInterval(refresh,500);
     return rests=>{
       p.rests=rests;
       const c=clocks[0];
       if(!c.started&&!c.index&&!c.adjusted){
-        clocks[0]=fresh(schedule(pair,p)[0]);configure(clocks[0],0,settings);draw(0);refresh();
+        clocks[0]=fresh(schedule(pair,p)[0]);configure(clocks[0],0,timers);draw(0);refresh();
       }
     };
   }
   if(typeof document!=='undefined')document.addEventListener('visibilitychange',wake);
-  return {mount,schedule,configure,fresh,change,tick,time};
+  return {mount,schedule,configure,restoreTimers,countdown,fresh,change,tick,time};
 })();

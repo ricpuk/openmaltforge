@@ -37,14 +37,14 @@ assert.equal(a.due.join(),'7 g A late,Boil finished');
 assert.equal(lib.time(3600000),'60:00');
 
 const [rest,ipa,ale]=lib.schedule(pair,plan).map(steps=>lib.fresh(steps));
-lib.configure(rest,0,{});
+lib.configure(rest,0,lib.restoreTimers({settings:{}}));
 lib.change(rest,'start',0);
 lib.change(rest,'more',minute);
 lib.tick(rest,9*minute);
 assert.equal(rest.due.length,0);
 lib.tick(rest,10*minute);
 assert.equal(rest.due.join(),'Measure mash pH');
-lib.configure(ipa,1,{});
+lib.configure(ipa,1,lib.restoreTimers({settings:{}}));
 lib.change(ipa,'start',0);
 assert.deepEqual([...ipa.due],['5 g A early','Measure kettle pH']);
 lib.change(ipa,'ack',0);
@@ -56,10 +56,10 @@ lib.tick(ipa,94*minute);
 assert.match(ipa.due.join(),/chiller recirculation/);
 lib.change(ipa,'ack',94*minute);
 const resumed=JSON.parse(JSON.stringify(ipa));
-lib.configure(resumed,1,{});
+lib.configure(resumed,1,lib.restoreTimers({settings:{}}));
 lib.tick(resumed,99*minute);
 assert.equal(resumed.due.join(),'7 g A late');
-lib.configure(ale,2,{phB:'',chillB:10});
+lib.configure(ale,2,lib.restoreTimers({settings:{phB:'',chillB:10}}));
 lib.change(ale,'start',0);
 assert.equal(ale.due.length,0);
 lib.tick(ale,35*minute);
@@ -70,18 +70,41 @@ const store=new Map();
 let now=1000000;
 function browser(){
   const cards=[0,1,2].map(()=>({clock:{},querySelector(){return this.clock}}));
-  const host={isConnected:true,querySelectorAll:()=>cards,querySelector:()=>({})};
+  const fields={};
+  const host={isConnected:true,querySelectorAll:()=>cards,querySelector:k=>fields[k]??={value:'',append(c){cards.push(c)}}};
+  const field=k=>host.querySelector('[data-pg-timer="'+k+'"]');
   let tick;
-  const env={document:{createElement:()=>host,addEventListener(){}},window:{},navigator:{},
+  const env={document:{createElement:tag=>tag==='section'?{clock:{},querySelector(){return this.clock},remove(){cards.splice(cards.indexOf(this),1)}}:host,addEventListener(){}},window:{},navigator:{},
     Date:{now:()=>now},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
     clearInterval(){},setInterval(fn){tick=fn},confirm:()=>true};
   const session=vm.runInNewContext(source+'\nPgSession',env);
   session.mount({querySelector:()=>({append(){}})},pair,plan);
   const act=(i,action)=>host.onclick({target:{dataset:{action},closest:()=>cards[i]}});
-  return {act,cards,tick};
+  return {act,cards,tick,field};
 }
 (async()=>{
   let ui=browser();
+  assert.equal(lib.restoreTimers(null).length,0);
+  ui.field('preset').value='chillA';ui.field('preset').onchange();
+  assert.equal(ui.field('minutes').value,'15');
+  await ui.act(0,'add');
+  assert.match(ui.cards[1].innerHTML,/chiller recirculation/);
+  assert.doesNotMatch(ui.cards[2].innerHTML,/chiller recirculation/);
+  for(const name of ['Whirlpool','Sample']){
+    ui.field('label').value=name;ui.field('minutes').value='2';
+    await ui.act(0,'add');
+  }
+  await ui.act(3,'pause');
+  now+=2*minute;
+  ui=browser();
+  assert.equal(ui.cards[3].clock.textContent,'02:00');
+  assert.match(ui.cards[4].innerHTML,/Sample.*Acknowledge/);
+  await ui.act(3,'remove');
+  await ui.act(3,'ack');
+  await ui.act(3,'restart');
+  assert.equal(ui.cards[3].clock.textContent,'02:00');
+  await ui.act(3,'remove');
+  console.log('Custom timers, presets, independent pause, reload, removal and restart passed.');
   await ui.act(1,'start');
   await ui.act(1,'ack');
   now+=15*minute;
