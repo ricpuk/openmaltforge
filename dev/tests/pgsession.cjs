@@ -69,18 +69,26 @@ console.log('Mash and kettle pH, independent chiller alarms and overlapping hop 
 const store=new Map();
 let now=1000000;
 function browser(){
-  const cards=[0,1,2].map(()=>({clock:{},querySelector(){return this.clock}}));
+  const cards=[0,1,2].map(()=>({
+    clock:{},querySelector(){return this.clock},
+    set innerHTML(html){
+      this.html=html;
+      this.upcoming=[...html.matchAll(/data-pg-left="(\d+)"/g)].map(m=>({dataset:{pgLeft:m[1]}}));
+    },
+    get innerHTML(){return this.html},
+    querySelectorAll(){return this.upcoming}
+  }));
   const fields={};
   const host={isConnected:true,querySelectorAll:()=>cards,querySelector:k=>fields[k]??={value:'',append(c){cards.push(c)}}};
   const field=k=>host.querySelector('[data-pg-timer="'+k+'"]');
   let tick;
-  const env={document:{createElement:tag=>tag==='section'?{clock:{},querySelector(){return this.clock},remove(){cards.splice(cards.indexOf(this),1)}}:host,addEventListener(){}},window:{},navigator:{},
+  const env={document:{createElement:tag=>tag==='section'?{clock:{},querySelectorAll:()=>[],querySelector(){return this.clock},remove(){cards.splice(cards.indexOf(this),1)}}:host,addEventListener(){}},window:{},navigator:{},
     Date:{now:()=>now},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
     clearInterval(){},setInterval(fn){tick=fn},confirm:()=>true};
   const session=vm.runInNewContext(source+'\nPgSession',env);
   session.mount({querySelector:()=>({append(){}})},pair,plan);
   const act=(i,action)=>host.onclick({target:{dataset:{action},closest:()=>cards[i]}});
-  return {act,cards,tick,field};
+  return {act,cards,tick,field,due:host.querySelector('[data-pg-due="0"]')};
 }
 (async()=>{
   let ui=browser();
@@ -107,7 +115,20 @@ function browser(){
   console.log('Custom timers, presets, independent pause, reload, removal and restart passed.');
   await ui.act(1,'start');
   await ui.act(1,'ack');
-  now+=15*minute;
+  now+=5*minute;
+  ui.tick();
+  assert.equal(ui.due.textContent,'Due in 40:00');
+  assert.equal(ui.cards[1].upcoming[0].textContent,ui.due.textContent);
+  assert.equal(ui.cards[1].upcoming[1].textContent,'Due in 45:00');
+  await ui.act(1,'pause');
+  now+=minute;
+  ui.tick();
+  assert.equal(ui.due.textContent,'Due in 40:00 (paused)');
+  await ui.act(1,'start');
+  await ui.act(1,'more');
+  assert.equal(ui.due.textContent,'Due in 41:00');
+  await ui.act(1,'less');
+  now+=10*minute;
   await ui.act(2,'start');
   now+=35*minute;
   ui=browser();

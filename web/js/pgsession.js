@@ -163,7 +163,7 @@ const PgSession=(()=>{
       (s&&s.duration!==null&&!done?button('less','−1 min')+button('more','+1 min'):'')+
       (s&&!c.due.length?button('next',next):'')+
       button('reset','Reset')+'</div>'+
-      (upcoming.length?'<div class="hops">'+upcoming.map(e=>'<div>'+time(e.left)+' left · '+escape(e.label)+'</div>').join('')+'</div>':'')+
+      (upcoming.length?'<div class="hops">'+upcoming.map(e=>'<div><b data-pg-left="'+e.left+'"></b> · '+escape(e.label)+' (at '+time(e.left)+' left)</div>').join('')+'</div>':'')+
       (!i && s?'<p>'+c.steps.slice(c.index+1).map(x=>escape(x.name)+' · '+(x.duration===null?'Stopwatch':time(x.duration))).join(' → ')+'</p>':'');
   }
   function mount(ui,pair,p){
@@ -222,6 +222,12 @@ const PgSession=(()=>{
     }
     syncNotify();
     const draw=i=>{cards[i].innerHTML=controls(clocks[i],i,titles[i])};
+    function dueIn(c,step,left,now){
+      const delay=step.duration-elapsed(c,now)-left;
+      if(!c.started)return delay<=0?'At start':time(delay)+' after start';
+      if(delay<=0)return 'Due now';
+      return 'Due in '+time(delay)+(c.start===null?' (paused)':'');
+    }
     function refresh(){
       const now=Date.now();
       clocks.forEach((c,i)=>{
@@ -233,6 +239,9 @@ const PgSession=(()=>{
         const progress=cards[i].querySelector('progress');
         if(progress && step?.duration)progress.value=elapsed(c,now);
         counter.textContent=!step||(i && c.index===2)?'':time(step.duration===null?elapsed(c,now):step.duration-elapsed(c,now));
+        for(const node of cards[i].querySelectorAll('[data-pg-left]')){
+          node.textContent=dueIn(c,step,Number(node.dataset.pgLeft),now);
+        }
         if(c.due.length){
           const text=(names[i]||'Timer')+' · '+c.due.join(' · ');
           if(!last[i]||now-last[i]>=10000){
@@ -252,6 +261,15 @@ const PgSession=(()=>{
           if(badges[i])badges[i].textContent=text+' · Acknowledge';
         }
         if(!c.due.length||host.isConnected){badges[i]?.remove();badges[i]=null}
+      });
+      timers.forEach((t,j)=>{
+        const c=clocks[t.lane],step=target(c,t.lane);
+        const event=step?.events.find(e=>e.key===t.key);
+        const node=host.querySelector('[data-pg-due="'+j+'"]');
+        if(!event)node.textContent='Unavailable';
+        else if(c.fired.includes(t.key))node.textContent=c.due.includes(t.label)?'Due now':'Done';
+        else if(step!==c.steps[c.index])node.textContent=c.index>c.steps.indexOf(step)?'Stage ended':'Waiting';
+        else node.textContent=dueIn(c,step,remaining(step,event),now);
       });
       if(!host.isConnected && !clocks.some(c=>c.start!==null||c.due.length)){
         clearInterval(session.interval);sessions.delete(key);
@@ -312,7 +330,7 @@ const PgSession=(()=>{
       field('list').innerHTML=timers.map((t,j)=>'<div class="buttons">'+
         '<b>'+names[t.lane]+'</b> '+escape(t.label)+' · '+t.minutes+' min '+
         (t.when==='left'?'before end':'from start')+
-        ' <button type="button" data-action="unschedule" data-index="'+j+'">Remove</button></div>').join('');
+        ' · <b data-pg-due="'+j+'"></b> <button type="button" data-action="unschedule" data-index="'+j+'">Remove</button></div>').join('');
     }
     function mode(){
       const standalone=field('lane').value==='-1';
