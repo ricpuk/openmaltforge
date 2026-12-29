@@ -32,13 +32,16 @@ for(const key of ['collection.0','collection.1','strike','sparge','actual','used
   assert.match(control(key),/step="0[.]1"/,key);
   assert.match(control(key),/min="0([.]1)?"/,key);
 }
-for(const key of ['yieldPct','kettles.1.ph','kettles.0.real.d_ferm'])
+for(const key of ['mashPH','kettles.0.boilPH','kettles.1.boilPH','yieldPct','kettles.1.ph','kettles.0.real.d_ferm'])
   assert.match(control(key),/step="any"/,key);
 assert.match(PartiGyle.render(pair,plan,true),/Test &lt;brew>/);
 assert.equal(PartiGyle.efficiency(pair[0].recipe.malts,()=>({potentiel:300}),1200),80);
 assert.equal(PartiGyle.efficiency(pair[0].recipe.malts,()=>undefined,1200),null);
 assert.equal(PartiGyle.pairs(pair).length,0);
+plan.mashPH=5.35;plan.kettles[0].boilPH=5.2;
 PartiGyle.apply(pair,plan);
+assert.equal(PartiGyle.model(pair).mashPH,5.35);
+assert.equal(PartiGyle.model(pair).kettles[0].boilPH,5.2);
 assert.equal(PartiGyle.pairs(pair).length,1);
 assert.equal(pair[0].recipe.real.v_tot,'28');
 assert.equal(pair[1].recipe.real.v_tot,undefined);
@@ -46,6 +49,8 @@ assert.equal(PartiGyle.model(JSON.parse(JSON.stringify(pair))).journal,'First ru
 let index=0;
 const next=PartiGyle.repeat(pair,plan,'2025-02-02',()=>String(++index),()=>2);
 assert.equal(PartiGyle.pairs(pair.concat(next)).length,2);
+assert.equal(PartiGyle.model(next).mashPH,'');
+assert.equal(PartiGyle.model(next).kettles[0].boilPH,'');
 assert.equal(next[0].recipe.malts[0].p,5000);
 assert.equal(next[1].recipe.malts.length,0);
 assert.equal(PartiGyle.model(next).kettles[1].rate,2);

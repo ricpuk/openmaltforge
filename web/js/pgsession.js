@@ -31,6 +31,28 @@ const PgSession=(()=>{
         {name:'Pitch yeast',duration:null,events:[],yeast:(r.yeasts||[]).map(y=>y.n).join(', ')}];
     })];
   }
+  // Keep the hop indexes stable when a reminder is edited or an older clock resumes.
+  const reminders=[
+    ['mash',0,10,'Mash pH · min into first rest','Measure mash pH'],
+    ['phA',1,0,'A · pH, min into boil','Measure kettle pH'],
+    ['phB',2,0,'B · pH, min into boil','Measure kettle pH'],
+    ['chillA',1,15,'A · chiller, min left','Start chiller recirculation for sanitation'],
+    ['chillB',2,15,'B · chiller, min left','Start chiller recirculation for sanitation']
+  ];
+  function configure(c,i,settings){
+    const step=i?c.steps[0]:c.steps.find(x=>!x.rinse);
+    if(!step)return;
+    step.events=step.events.filter(e=>!e.key);
+    for(const [key,lane,fallback,,label] of reminders){
+      const value=settings[key]??fallback;
+      if(i!==lane||value==='')continue;
+      const ms=value*minute;
+      step.events.push(key.startsWith('chill')?{key,label,left:ms}:{key,label,after:ms});
+    }
+  }
+  function remaining(step,e){
+    return e.after==null?Math.min(step.duration,e.left):Math.max(0,step.duration-e.after);
+  }
   function fresh(steps,index=0){
     return {steps,index,elapsed:0,start:null,started:false,fired:[],due:[]};
   }
@@ -41,8 +63,9 @@ const PgSession=(()=>{
     if(step.duration===null)return;
     const left=step.duration-elapsed(c,now);
     step.events.forEach((e,i)=>{
-      if(left<=e.left&&!c.fired.includes(i)){
-        c.fired.push(i);
+      const id=e.key??i;
+      if(left<=remaining(step,e)&&!c.fired.includes(id)){
+        c.fired.push(id);
         c.due.push(e.label);
       }
     });
@@ -108,7 +131,8 @@ const PgSession=(()=>{
   function controls(c,i,title){
     const s=c.steps[c.index],running=c.start!==null;
     const done=s && s.duration!==null && !running && c.elapsed>=s.duration;
-    const upcoming=s?.events.filter((e,j)=>!c.fired.includes(j))||[];
+    const upcoming=s?.events.filter((e,j)=>!c.fired.includes(e.key??j))
+      .map(e=>({...e,left:remaining(s,e)})).sort((a,b)=>b.left-a.left)||[];
     const pitch=i && c.index===2;
     const next=i?[done?'Start chilling':'End boil early','Ready to pitch','Mark pitched'][c.index]:
       c.steps[c.index+1]?.rinse?'Next: sparge':s?.rinse?'Finish sparge':
@@ -134,6 +158,10 @@ const PgSession=(()=>{
     host.innerHTML='<div class="timelines"><div class="tools">'+button('test','Test sound')+
       ('Notification' in window?button('notify','Enable notifications'):'')+'</div>'+
       '<p class="notice"></p><p>Keep this tab open for alarms. Start each rest at temperature and each boil when it begins. Timers are saved on this browser.</p>'+
+      '<details class="panel"><summary>Brew reminders · pH and chiller</summary>'+
+      '<p>Minutes for this session. Zero means the start for pH or flameout for the chiller. Clear a field to turn it off. Follow your chiller’s sanitation instructions.</p>'+
+      '<div class="grid">'+reminders.map(([key,,,title])=>'<label>'+title+
+        '<input type="number" min="0" max="600" step="1" placeholder="Off" data-remind="'+key+'"></label>').join('')+'</div></details>'+
       '<section class="panel"></section><div class="pair"><section class="panel"></section><section class="panel"></section></div></div>';
     const cards=[...host.querySelectorAll('section')],notice=host.querySelector('.notice');
     const titles=['',...pair.map(b=>b.recipe.name)];
@@ -155,15 +183,15 @@ const PgSession=(()=>{
         }
         return saved;
       });
-      session={clocks,notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
+      session={clocks,settings:stored?.settings||{},notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
       sessions.set(key,session);
     }
-    const {clocks,last,messages,badges}=session;
+    const {clocks,last,messages,badges,settings}=session;
     clearInterval(session.interval);
     if(!audio&&clocks.some(c=>c.start!==null||c.due.length))
       notice.textContent='Session restored. Tap Test sound to enable alarms again.';
     const persist=()=>{
-      try{localStorage.setItem(key,JSON.stringify({clocks,notify:session.notify}))}
+      try{localStorage.setItem(key,JSON.stringify({clocks,settings,notify:session.notify}))}
       catch{notice.textContent='Browser storage unavailable. Keep this page open to retain timers.'}
     };
     const notifications=host.querySelector('[data-action="notify"]');
@@ -214,6 +242,7 @@ const PgSession=(()=>{
       if(action==='reset'){
         if(!confirm('Reset '+names[i]+' only and reload its schedule?'))return;
         clocks[i]=fresh(schedule(pair,p)[i]);
+        configure(clocks[i],i,settings);
       }else{
         if(action==='next' && s.duration!==null && elapsed(c,Date.now())<s.duration &&
           !confirm('Finish '+names[i]+' · '+s.name+' early and skip remaining alarms?'))return;
@@ -239,16 +268,26 @@ const PgSession=(()=>{
       }
       act(cards.indexOf(e.target.closest('section')),action);
     };
-    clocks.forEach((_,i)=>draw(i));
+    clocks.forEach((c,i)=>{configure(c,i,settings);draw(i)});
+    for(const [key,i,fallback] of reminders){
+      const field=host.querySelector('[data-remind="'+key+'"]');
+      field.value=settings[key]??fallback;
+      field.onchange=()=>{
+        if(!field.checkValidity()){field.reportValidity();return}
+        settings[key]=field.value===''?'':Number(field.value);
+        configure(clocks[i],i,settings);
+        draw(i);persist();refresh();
+      };
+    }
     refresh();wake();session.interval=setInterval(refresh,500);
     return rests=>{
       p.rests=rests;
       const c=clocks[0];
       if(!c.started&&!c.index&&!c.adjusted){
-        clocks[0]=fresh(schedule(pair,p)[0]);draw(0);refresh();
+        clocks[0]=fresh(schedule(pair,p)[0]);configure(clocks[0],0,settings);draw(0);refresh();
       }
     };
   }
   if(typeof document!=='undefined')document.addEventListener('visibilitychange',wake);
-  return {mount,schedule,fresh,change,tick,time};
+  return {mount,schedule,configure,fresh,change,tick,time};
 })();

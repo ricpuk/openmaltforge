@@ -36,6 +36,36 @@ lib.tick(a,111*minute);
 assert.equal(a.due.join(),'7 g A late,Boil finished');
 assert.equal(lib.time(3600000),'60:00');
 
+const [rest,ipa,ale]=lib.schedule(pair,plan).map(steps=>lib.fresh(steps));
+lib.configure(rest,0,{});
+lib.change(rest,'start',0);
+lib.change(rest,'more',minute);
+lib.tick(rest,9*minute);
+assert.equal(rest.due.length,0);
+lib.tick(rest,10*minute);
+assert.equal(rest.due.join(),'Measure mash pH');
+lib.configure(ipa,1,{});
+lib.change(ipa,'start',0);
+assert.deepEqual([...ipa.due],['5 g A early','Measure kettle pH']);
+lib.change(ipa,'ack',0);
+lib.change(ipa,'pause',minute);
+lib.tick(ipa,50*minute);
+assert.equal(ipa.due.length,0);
+lib.change(ipa,'start',50*minute);
+lib.tick(ipa,94*minute);
+assert.match(ipa.due.join(),/chiller recirculation/);
+lib.change(ipa,'ack',94*minute);
+const resumed=JSON.parse(JSON.stringify(ipa));
+lib.configure(resumed,1,{});
+lib.tick(resumed,99*minute);
+assert.equal(resumed.due.join(),'7 g A late');
+lib.configure(ale,2,{phB:'',chillB:10});
+lib.change(ale,'start',0);
+assert.equal(ale.due.length,0);
+lib.tick(ale,35*minute);
+assert.match(ale.due.join(),/6 g B late,Start chiller/);
+console.log('Mash and kettle pH, independent chiller alarms and overlapping hop reminders passed.');
+
 const store=new Map();
 let now=1000000;
 function browser(){

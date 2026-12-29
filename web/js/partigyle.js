@@ -439,9 +439,9 @@ const PartiGyle = (() => {
       return {id,rid:b.rid,ver:version(b.rid),vol:b.vol,name:r.name,style:recipe.style,date,statut:'plan',recipe};
     });
     const plan=copy(p);
-    plan.actual=plan.used=plan.exchange=plan.journal='';
+    plan.mashPH=plan.actual=plan.used=plan.exchange=plan.journal='';
     plan.kettles.forEach(k=>{
-      k.initial=k.first=k.ph=k.next='';
+      k.initial=k.first=k.boilPH=k.ph=k.next='';
       k.real={};
     });
     apply(out,plan);
@@ -473,7 +473,7 @@ const PartiGyle = (() => {
       const hops=(r.hops||[]).map(h=>esc(h.p??h.g)+' g '+esc(h.n)+' · '+(h.use==='Dry hop'?'planned dry hop':esc(h.t)+' min')).join('<br>');
       return '<section class="panel"><small>WORT '+(i?'B':'A')+'</small><h2>'+esc(k.name)+'</h2>'+
         '<p>'+esc((r.yeasts||[]).map(y=>y.n).join(', '))+' · '+esc(b.vol)+' L nominal</p>'+
-        grid(path,[['label','Equipment profile'],['water','Brewday dilution L',0,500],['psi','Pressure PSI',0,100],['ph','Pre-boil pH',0,14]])+
+        grid(path,[['label','Equipment profile'],['water','Brewday dilution L',0,500],['psi','Pressure PSI',0,100],['ph','Pre-boil pH',0,14],['boilPH','Boil pH',0,14]])+
         '<h3>Wort readings</h3>'+grid(path,[['initial','Before blend L',0,5000],['first','Before blend SG',0.9,1.5]])+
         grid(path+'real.',[['v_debeb','Pre-boil L',0,5000],['d_debeb','Pre-boil SG',0.9,1.5],['v_fineb','Post-boil L',0,5000],['d_fineb','Post-boil SG',0.9,1.5],['v_ferm','Fermenter L',0,5000],['d_ferm','Actual OG',0.9,1.5],['d_df','Final gravity',0.9,1.5]])+
         '<output id="out'+i+'"></output><h3>Hop plan</h3><p>'+hops+'</p>'+
@@ -507,7 +507,7 @@ const PartiGyle = (() => {
       '</details><details><summary>Grain weights, blend and collection instructions</summary>'+
       '<div id="allocation"></div></details></section>'+
       '<section class="panel" id="pgmash"><h2>'+fmt(grain,2)+' kg grist</h2><p>'+malt.map(x=>esc(x.n)+' '+esc((x.p??x.g)/1000)+' kg').join(' · ')+'</p>'+
-      grid('',[['schedule','Schedule name'],['actual','Actual strike L',0,5000],['sparge','Prepared sparge L',0,5000],['used','Sparge used L',0,5000],['exchange','Exchange each way L',0,5000]])+
+      grid('',[['schedule','Schedule name'],['actual','Actual strike L',0,5000],['mashPH','Mash pH',0,14],['sparge','Prepared sparge L',0,5000],['used','Sparge used L',0,5000],['exchange','Exchange each way L',0,5000]])+
       '<output id="shared"></output><h3>Rest targets & trial HLT settings</h3>'+
       p.rests.map((row,i)=>grid('rests.'+i+'.',[['0','Rest '+(i+1)+' °C',0,100],['1','Time min',0,600],['2','Ramp °C',0,100],['3','Hold °C',0,100]])).join('')+
       '<details><summary>Measurements & brewday history</summary><p>'+esc((pair[0].recipe.prel||[]).map(x=>x.g).join(' → '))+'</p>'+
@@ -685,7 +685,8 @@ const PartiGyle = (() => {
       for(const field of ui.querySelectorAll('input:invalid')) {
         const v=field.validity;
         if(v.stepMismatch && !v.badInput && !v.rangeOverflow && !v.rangeUnderflow)continue;
-        select(panels.findIndex(panel=>panel.contains(field)));
+        const index=panels.findIndex(panel=>panel.contains(field));
+        if(index>=0)select(index);
         const panel=field.closest('details');
         if(panel)panel.open=true;
         field.reportValidity();
