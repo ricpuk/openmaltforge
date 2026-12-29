@@ -79,7 +79,7 @@ function browser(){
     querySelectorAll(){return this.upcoming}
   }));
   const fields={};
-  const host={isConnected:true,querySelectorAll:()=>cards,querySelector:k=>fields[k]??={value:'',append(c){cards.push(c)}}};
+  const host={isConnected:true,querySelectorAll:()=>cards,querySelector:k=>fields[k]??={value:'',focus(){},querySelector(){return {}},append(c){cards.push(c)}}};
   const field=k=>host.querySelector('[data-pg-timer="'+k+'"]');
   let tick;
   const env={document:{createElement:tag=>tag==='section'?{clock:{},querySelectorAll:()=>[],querySelector(){return this.clock},remove(){cards.splice(cards.indexOf(this),1)}}:host,addEventListener(){}},window:{},navigator:{},
@@ -87,23 +87,38 @@ function browser(){
     clearInterval(){},setInterval(fn){tick=fn},confirm:()=>true};
   const session=vm.runInNewContext(source+'\nPgSession',env);
   session.mount({querySelector:()=>({append(){}})},pair,plan);
-  const act=(i,action)=>host.onclick({target:{dataset:{action},closest:()=>cards[i]}});
+  const act=(i,action,index)=>host.onclick({target:{dataset:{action,index},closest:()=>cards[i]}});
   return {act,cards,tick,field,due:host.querySelector('[data-pg-due="0"]')};
 }
 (async()=>{
   let ui=browser();
   assert.equal(lib.restoreTimers(null).length,0);
-  ui.field('preset').value='chillA';ui.field('preset').onchange();
+  await ui.act(0,'preset-chillA');
+  assert.equal(ui.field('editor').hidden,true);
+  await ui.act(0,'duplicate',0);
   assert.equal(ui.field('minutes').value,'15');
+  ui.field('lane').value='2';
   await ui.act(0,'add');
+  assert.match(ui.cards[2].innerHTML,/chiller recirculation/);
+  await ui.act(0,'edit',1);
+  ui.field('label').value='Adjusted';
+  await ui.act(0,'add');
+  assert.match(ui.cards[2].innerHTML,/Adjusted/);
+  await ui.act(0,'unschedule',1);
   assert.match(ui.cards[1].innerHTML,/chiller recirculation/);
   assert.doesNotMatch(ui.cards[2].innerHTML,/chiller recirculation/);
   for(const name of ['Whirlpool','Sample']){
+    await ui.act(0,'custom');
     ui.field('label').value=name;ui.field('minutes').value='2';
     await ui.act(0,'add');
   }
   for(const card of ui.cards)assert.match(card.innerHTML,/class="buttons timer-row"/);
   assert.match(ui.cards[1].innerHTML,/Start boil.*<summary>Adjust.*End boil early.*Reset/);
+  now+=minute;
+  await ui.act(3,'edit');
+  ui.field('minutes').value='3';
+  await ui.act(0,'add');
+  assert.equal(ui.cards[3].clock.textContent,'02:00');
   await ui.act(3,'pause');
   now+=2*minute;
   ui=browser();

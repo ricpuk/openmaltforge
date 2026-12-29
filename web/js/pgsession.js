@@ -148,7 +148,7 @@ const PgSession=(()=>{
     if(i>=3)return row(s.name,
       c.due.length?'<span class="warn" role="alert">Time up</span>'+button('ack','Acknowledge'):
         done?button('restart','Restart'):button(running?'pause':'start',running?'Pause':'Resume'),
-      button('remove','Remove'));
+      (!done&&!c.due.length?button('edit','Edit'):'')+button('duplicate','Duplicate')+button('remove','Delete'));
     const upcoming=s?.events.filter((e,j)=>!c.fired.includes(e.key??j))
       .map(e=>({...e,left:remaining(s,e)})).sort((a,b)=>b.left-a.left)||[];
     const pitch=i && c.index===2;
@@ -179,16 +179,19 @@ const PgSession=(()=>{
     host.innerHTML='<div class="timelines"><div class="tools">'+button('test','Test sound')+
       ('Notification' in window?button('notify','Enable notifications'):'')+'</div>'+
       '<p class="notice"></p><p>Keep this tab open for alarms. Start each rest at temperature and each boil when it begins. Timers are saved on this browser.</p>'+
-      '<details class="panel"><summary>Custom timers &amp; presets</summary>'+
-      '<div class="grid"><label>Preset<select data-pg-timer="preset"><option value="">Custom</option>'+
-      presets.map(t=>'<option value="'+t[0]+'">'+t[3]+'</option>').join('')+'</select></label>'+
+      '<div class="panel pg-custom"><div class="pg-presets"><h3>Custom timers</h3>'+
+      button('preset-mash','Mash pH · 10 min')+
+      '<div>Boil pH · start '+button('preset-phA','A')+button('preset-phB','B')+'</div>'+
+      '<div>Chiller sanitation · 15 min left '+button('preset-chillA','A')+button('preset-chillB','B')+'</div>'+
+      button('custom','+ Custom timer')+'</div>'+
+      '<div data-pg-timer="editor" hidden><div class="grid">'+
       '<label>Timer name<input data-pg-timer="label" maxlength="100" placeholder="e.g. Whirlpool"></label>'+
       '<label>Clock<select data-pg-timer="lane"><option value="-1">Start now</option><option value="0">First mash rest</option>'+
       '<option value="1">Wort A boil</option><option value="2">Wort B boil</option></select></label>'+
       '<label>Timing<select data-pg-timer="when"><option value="after">From start</option><option value="left">Before end</option></select></label>'+
       '<label>Minutes<input data-pg-timer="minutes" inputmode="decimal" value="10"></label></div>'+
-      '<div class="buttons">'+button('add','Start timer')+'<span role="status" data-pg-timer="error"></span></div>'+
-      '<div data-pg-timer="list"></div></details><div data-pg-timer="live"></div>'+
+      '<div class="buttons">'+button('add','Start timer')+button('cancel','Cancel')+'<span role="status" data-pg-timer="error"></span></div>'+
+      '</div><div class="pg-reminders" data-pg-timer="list"></div><div data-pg-timer="live"></div></div>'+
       '<section class="panel"></section><div class="pair"><section class="panel"></section><section class="panel"></section></div></div>';
     const cards=[...host.querySelectorAll('section')],notice=host.querySelector('.notice');
     const titles=['',...pair.map(b=>b.recipe.name)];
@@ -290,11 +293,13 @@ const PgSession=(()=>{
       const c=clocks[i],s=c.steps[c.index];
       if(action==='next'&&c.due.length)return;
       if(action==='remove'){
+        if(editing===c)closeEditor();
         messages[i]?.close();badges[i]?.remove();cards[i].remove();
         for(const list of [clocks,cards,messages,badges,last])list.splice(i,1);
         persist();wake();return;
       }
       if(action==='restart'){
+        if(editing===c)closeEditor();
         clocks[i]=countdown(s.name,s.duration/minute,Date.now());
       }else if(action==='reset'){
         if(!confirm('Reset '+names[i]+' only and reload its schedule?'))return;
@@ -313,9 +318,26 @@ const PgSession=(()=>{
       const action=e.target.dataset.action;
       if(!action)return;
       unlock();
+      if((action==='custom'||action==='edit'||action==='duplicate'||action.startsWith('preset-')) &&
+          field('editor').hidden===false && !confirm('Discard unfinished timer edits?'))return;
+      if(action==='cancel')return closeEditor();
+      if(action==='custom')return edit({label:'',lane:-1,minutes:10,when:'after'});
+      if(action.startsWith('preset-')){
+        const t=preset(presets.find(x=>x[0]===action.slice(7)));
+        edit(t,null,false);
+        const error=addTimer();
+        if(error)field('error').textContent=error;
+        return;
+      }
+      if(action==='edit'||action==='duplicate'){
+        const source=e.target.dataset.index!=null?timers[+e.target.dataset.index]:clocks[cards.indexOf(e.target.closest('section'))];
+        const values=source.steps?{label:source.steps[0].name,lane:-1,minutes:source.steps[0].duration/minute,when:'after'}:source;
+        return edit(values,action==='edit'?source:null);
+      }
       if(action==='add'){field('error').textContent=addTimer();return}
       if(action==='unschedule'){
         const [t]=timers.splice(+e.target.dataset.index,1);
+        if(editing===t)closeEditor();
         configure(clocks[t.lane],t.lane,timers);draw(t.lane);listTimers();persist();refresh();return;
       }
       if(action==='test'){
@@ -337,16 +359,35 @@ const PgSession=(()=>{
       field('live').append(card);cards.push(card);
     }
     function listTimers(){
-      field('list').innerHTML=timers.map((t,j)=>'<div class="buttons">'+
-        '<b>'+names[t.lane]+'</b> '+escape(t.label)+' · '+t.minutes+' min '+
-        (t.when==='left'?'before end':'from start')+
-        ' · <b data-pg-due="'+j+'"></b> <button type="button" data-action="unschedule" data-index="'+j+'">Remove</button></div>').join('');
+      field('list').innerHTML=timers.map((t,j)=>{
+        const action=(id,label)=>'<button type="button" data-action="'+id+'" data-index="'+j+'">'+label+'</button>';
+        return '<article><div class="pg-reminder-head"><b>'+names[t.lane]+'</b>'+
+          '<strong data-pg-due="'+j+'"></strong></div><div class="pg-reminder-name">'+escape(t.label)+'</div>'+
+          '<div>'+t.minutes+' min '+(t.when==='left'?'before end':'from start')+'</div>'+
+          '<div class="buttons">'+action('edit','Edit')+action('duplicate','Duplicate')+action('unschedule','Delete')+'</div></article>';
+      }).join('');
+    }
+    let editing=null;
+    function closeEditor(){
+      editing=null;
+      field('editor').hidden=true;
+      field('error').textContent='';
+    }
+    function edit(t,source=null,focus=true){
+      editing=source;
+      field('editor').hidden=false;
+      field('error').textContent='';
+      for(const k of ['label','lane','minutes','when'])field(k).value=String(t[k]);
+      field('lane').disabled=!!source?.steps;
+      field('lane').querySelector('option').disabled=!!source&&!source.steps;
+      mode();
+      if(focus)field('label').focus();
     }
     function mode(){
       const standalone=field('lane').value==='-1';
       field('when').disabled=standalone;
       if(standalone)field('when').value='after';
-      host.querySelector('[data-action="add"]').textContent=standalone?'Start timer':'Add reminder';
+      host.querySelector('[data-action="add"]').textContent=editing?'Save changes':standalone?'Start timer':'Add reminder';
     }
     field('lane').onchange=mode;
     for(const input of [field('label'),field('minutes')]){
@@ -357,12 +398,6 @@ const PgSession=(()=>{
         }
       };
     }
-    field('preset').onchange=()=>{
-      const selected=presets.find(t=>t[0]===field('preset').value);
-      const t=selected?preset(selected):{label:'',lane:-1,minutes:10,when:'after'};
-      for(const k of ['label','lane','minutes','when'])field(k).value=String(t[k]);
-      mode();
-    };
     function addTimer(){
       const label=field('label').value.trim(),lane=Number(field('lane').value);
       const input=field('minutes').value.trim().replace(',','.'),minutes=Number(input);
@@ -370,24 +405,37 @@ const PgSession=(()=>{
       if(!input||!Number.isFinite(minutes)||minutes<0||minutes>1440||(lane<0&&minutes*minute<1000))
         return 'Enter up to 1440 minutes. A countdown must last at least one second.';
       if(lane===-1){
-        clocks.push(countdown(label,minutes,Date.now()));appendCard();draw(clocks.length-1);
+        if(editing){
+          const duration=Math.round(minutes*minute);
+          if(editing.due.length||duration<=elapsed(editing,Date.now()))return 'Choose a duration longer than the elapsed time.';
+          Object.assign(editing.steps[0],{name:label,duration});
+          draw(clocks.indexOf(editing));
+        }else{
+          clocks.push(countdown(label,minutes,Date.now()));appendCard();draw(clocks.length-1);
+        }
       }else{
         const c=clocks[lane],step=target(c,lane),when=field('when').value;
         if(!step||c.steps[c.index]!==step||elapsed(c,Date.now())>=step.duration)return 'This stage is unavailable or finished.';
         const offset=when==='left'?step.duration-minutes*minute:minutes*minute;
         if(offset<0||offset>step.duration)return 'Choose a time within this stage.';
         if(c.started&&elapsed(c,Date.now())>offset)return 'That time has passed. Choose a later point or start a countdown.';
-        timers.push({key:'custom-'+Date.now()+'-'+Math.random(),lane,label,minutes,when});
+        const item={key:'custom-'+Date.now()+'-'+Math.random(),lane,label,minutes,when};
+        if(editing){
+          timers[timers.indexOf(editing)]=item;
+          if(editing.lane!==lane){
+            configure(clocks[editing.lane],editing.lane,timers);draw(editing.lane);
+          }
+        }else timers.push(item);
         configure(c,lane,timers);draw(lane);listTimers();
       }
-      field('preset').value='';field('preset').onchange();
+      closeEditor();
       persist();refresh();wake();return '';
     }
     clocks.forEach((c,i)=>{
       if(i<3)configure(c,i,timers);else appendCard();
       draw(i);
     });
-    mode();listTimers();
+    listTimers();
     refresh();wake();session.interval=setInterval(refresh,500);
     return rests=>{
       p.rests=rests;

@@ -7317,3 +7317,29 @@ a[data-record]:hover { color: var(--bl); }
   .pgday .timer-row > b { flex-basis:100% }
   .pgday .timer-row { row-gap:3px }
 }
+.pgday .pg-custom { clear:both; margin-bottom:8px }
+.pgday .pg-presets, .pgday .pg-presets > div, .pgday .pg-reminder-head {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px
+}
+.pgday .pg-presets { gap:8px 18px; padding:4px 0 }
+.pgday .pg-presets h3 { margin:0 }
+.pgday .pg-presets button { min-height:30px }
+.pgday .pg-presets [data-action=custom] { margin-left:auto; color:var(--c); border-color:currentColor }
+.pgday .pg-presets div button { min-width:32px }
+.pgday .pg-reminders { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr)); gap:8px }
+.pgday .pg-reminders article { background:var(--in); border:1px solid var(--b); border-radius:6px; margin-top:8px; padding:10px; min-width:0 }
+.pgday .pg-reminder-head { justify-content:space-between; color:var(--y) }
+.pgday .pg-reminder-head strong { color:var(--c); font-size:15px; font-variant-numeric:tabular-nums }
+.pgday .pg-reminder-name { font-size:14px; font-weight:600; margin:8px 0 3px; overflow-wrap:anywhere }
+.pgday .pg-reminders .buttons { margin:10px 0 0 }
+.pgday .pg-custom [data-action=unschedule] { margin-left:auto }
+.pgday .pg-custom [data-pg-timer=live] section { margin:8px 0 0; background:var(--in) }
+.pgday .pg-custom [data-pg-timer=error] { color:var(--y) }
+@media(max-width:600px){
+  .pgday .pg-presets { gap:8px; display:grid; grid-template-columns:1fr auto }
+  .pgday .pg-presets > div { grid-column:1/-1 }
+  .pgday .pg-presets > div button:first-child { margin-left:auto }
+  .pgday .pg-presets [data-action=custom] { grid-column:2; grid-row:1 }
+  .pgday .pg-presets [data-action=preset-mash] { grid-column:1/-1 }
+  .pgday .pg-custom button { min-height:36px }
+}
