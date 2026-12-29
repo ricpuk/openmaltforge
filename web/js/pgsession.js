@@ -3,9 +3,22 @@ const PgSession=(()=>{
   const minute=60000, sessions=new Map();
   const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   function schedule(pair,p){
-    const rests=p.rests.filter(x=>+x[1]>0).map(x=>({
-      name:'Rest at '+x[0]+' °C',duration:x[1]*minute,events:[]
-    }));
+    // The editable rest array excludes rinse steps. Merge them in recipe order.
+    const rests=[];
+    function addRest(row){
+      if(+row?.[1]>0)rests.push({name:'Rest at '+row[0]+' °C',duration:row[1]*minute,events:[]});
+    }
+    let index=0;
+    for(const step of pair[0].recipe.mash||[]){
+      if(step.cold)continue;
+      if(!step.role)addRest(p.rests[index++]);
+      if(step.role==='rinse'){
+        const target=step.t!=null && step.t!==''?' at '+step.t+' °C':'';
+        rests.push({rinse:true,name:'Sparge / recirculation'+target,
+          duration:+step.m>0?step.m*minute:null,events:[]});
+      }
+    }
+    p.rests.slice(index).forEach(addRest);
     return [rests,...pair.map(({recipe:r},i)=>{
       const duration=+p.kettles[i].minutes*minute;
       const events=(r.hops||[]).filter(h=>h.n && !/dry hop/i.test(h.use)).map(h=>{
@@ -97,7 +110,9 @@ const PgSession=(()=>{
     const done=s && s.duration!==null && !running && c.elapsed>=s.duration;
     const upcoming=s?.events.filter((e,j)=>!c.fired.includes(j))||[];
     const pitch=i && c.index===2;
-    const next=i?[done?'Start chilling':'End boil early','Ready to pitch','Mark pitched'][c.index]:'Next rest';
+    const next=i?[done?'Start chilling':'End boil early','Ready to pitch','Mark pitched'][c.index]:
+      c.steps[c.index+1]?.rinse?'Next: sparge':s?.rinse?'Finish sparge':
+      c.index===c.steps.length-1?'Finish mash':'Next rest';
     const track=i && s?.duration?'<div class="pgtrack"><progress aria-label="'+names[i]+' boil" max="'+s.duration+'" value="0"></progress>'+
       upcoming.map(e=>'<i style="left:'+Math.max(0,100-100*e.left/s.duration)+'%" title="'+escape(e.label).replaceAll('"','&quot;')+'"></i>').join('')+'</div>':'';
     return '<small>'+names[i]+(title?' · '+escape(title.replace(/^Parti-gyle [AB] · /,'')):'')+'</small><h3>'+escape(s?.name||(i?'Pitched':'Mash complete'))+'</h3>'+
@@ -105,12 +120,12 @@ const PgSession=(()=>{
       (s?.yeast?'<p>'+escape(s.yeast)+'</p>':'')+
       (c.due.length?'<div role="alert" class="warn"><b>'+names[i]+'</b> · '+c.due.map(escape).join(' · ')+button('ack','Acknowledge')+'</div>':'')+
       '<div class="buttons">'+
-      (s&&!done&&!pitch?button(running?'pause':'start',running?'Pause':c.started?'Resume':i===0?'Start rest':c.index===0?'Start boil':'Start chilling'):'')+
+      (s&&!done&&!pitch?button(running?'pause':'start',running?'Pause':c.started?'Resume':s.rinse?'Start sparge':i===0?'Start rest':c.index===0?'Start boil':'Start chilling'):'')+
       (s&&s.duration!==null&&!done?button('less','−1 min')+button('more','+1 min'):'')+
-      (s&&!c.due.length?button('next',i?next:c.index===c.steps.length-1?'Finish mash':next):'')+
+      (s&&!c.due.length?button('next',next):'')+
       button('reset','Reset')+'</div>'+
       (upcoming.length?'<div class="hops">'+upcoming.map(e=>'<div>'+time(e.left)+' left · '+escape(e.label)+'</div>').join('')+'</div>':'')+
-      (!i && s?'<p>'+c.steps.slice(c.index+1).map(x=>escape(x.name)+' · '+time(x.duration)).join(' → ')+'</p>':'');
+      (!i && s?'<p>'+c.steps.slice(c.index+1).map(x=>escape(x.name)+' · '+(x.duration===null?'Stopwatch':time(x.duration))).join(' → ')+'</p>':'');
   }
   function mount(ui,pair,p){
     const key='omf.brew.v1.'+JSON.stringify(pair.map(b=>b.id));
@@ -128,7 +143,17 @@ const PgSession=(()=>{
       try{stored=JSON.parse(localStorage.getItem(key))}catch{}
       const clocks=schedule(pair,p).map((steps,i)=>{
         const saved=stored?.clocks?.[i];
-        return saved?.started||saved?.index||saved?.adjusted?saved:fresh(steps);
+        if(!saved?.started&&!saved?.index&&!saved?.adjusted)return fresh(steps);
+        // Older clocks omitted sparging. Keep elapsed time and user-adjusted rests.
+        if(i===0 && !saved.steps.some(x=>x.rinse) && steps.some(x=>x.rinse)){
+          const old=saved.steps;
+          if(steps.filter(x=>!x.rinse).length===old.length){
+            let j=0;
+            saved.steps=steps.map(x=>x.rinse?x:old[j++]);
+            if(saved.index<old.length)saved.index=saved.steps.indexOf(old[saved.index]);
+          }
+        }
+        return saved;
       });
       session={clocks,notify:!!stored?.notify,last:[0,0,0],messages:[],badges:[]};
       sessions.set(key,session);
