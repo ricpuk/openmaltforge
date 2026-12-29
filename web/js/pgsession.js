@@ -98,8 +98,10 @@ const PgSession=(()=>{
     const upcoming=s?.events.filter((e,j)=>!c.fired.includes(j))||[];
     const pitch=i && c.index===2;
     const next=i?[done?'Start chilling':'End boil early','Ready to pitch','Mark pitched'][c.index]:'Next rest';
-    return '<small>'+names[i]+(title?' · '+escape(title):'')+'</small><h3>'+escape(s?.name||(i?'Pitched':'Mash complete'))+'</h3>'+
-      '<strong class="clock"></strong><span class="mode">'+(s?(done?'Finished':running?'Running':c.started?'Paused':'Ready'):'')+'</span>'+
+    const track=i && s?.duration?'<div class="pgtrack"><progress aria-label="'+names[i]+' boil" max="'+s.duration+'" value="0"></progress>'+
+      upcoming.map(e=>'<i style="left:'+Math.max(0,100-100*e.left/s.duration)+'%" title="'+escape(e.label).replaceAll('"','&quot;')+'"></i>').join('')+'</div>':'';
+    return '<small>'+names[i]+(title?' · '+escape(title.replace(/^Parti-gyle [AB] · /,'')):'')+'</small><h3>'+escape(s?.name||(i?'Pitched':'Mash complete'))+'</h3>'+
+      '<div class="pgtime"><strong class="clock"></strong><span class="mode">'+(s?(done?'Finished':running?'Running':c.started?'Paused':'Ready') :'')+'</span></div>'+track+
       (s?.yeast?'<p>'+escape(s.yeast)+'</p>':'')+
       (c.due.length?'<div role="alert" class="warn"><b>'+names[i]+'</b> · '+c.due.map(escape).join(' · ')+button('ack','Acknowledge')+'</div>':'')+
       '<div class="buttons">'+
@@ -113,12 +115,11 @@ const PgSession=(()=>{
   function mount(ui,pair,p){
     const key='omf.brew.v1.'+JSON.stringify(pair.map(b=>b.id));
     const host=document.createElement('div');
-    ui.querySelector('header').after(host);
-    host.innerHTML='<style>.timelines .clock{font:700 32px monospace;margin-right:12px}.timelines .buttons,.timelines .tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.timelines .hops{line-height:1.75}.timelines .warn button{margin-top:8px}.timelines h3{margin-top:6px}.timelines .buttons button:first-child{background:#164f42;color:white}.timelines .mode{font-size:14px}</style>'+
-      '<div class="timelines"><h2>Brew session</h2><div class="tools">'+button('test','Test sound')+
+    ui.querySelector('#pgclocks').append(host);
+    host.innerHTML='<div class="timelines"><div class="tools">'+button('test','Test sound')+
       ('Notification' in window?button('notify','Enable notifications'):'')+'</div>'+
       '<p class="notice"></p><p>Keep this tab open for alarms. Start each rest at temperature and each boil when it begins. Timers are saved on this browser.</p>'+
-      '<section></section><div class="pair"><section></section><section></section></div></div>';
+      '<section class="panel"></section><div class="pair"><section class="panel"></section><section class="panel"></section></div></div>';
     const cards=[...host.querySelectorAll('section')],notice=host.querySelector('.notice');
     const titles=['',...pair.map(b=>b.recipe.name)];
     let session=sessions.get(key);
@@ -154,6 +155,8 @@ const PgSession=(()=>{
         if(c.due.length!==before){draw(i);persist();last[i]=0;messages[i]?.close()}
         const step=c.steps[c.index];
         const counter=cards[i].querySelector('.clock');
+        const progress=cards[i].querySelector('progress');
+        if(progress && step?.duration)progress.value=elapsed(c,now);
         counter.textContent=!step||(i && c.index===2)?'':time(step.duration===null?elapsed(c,now):step.duration-elapsed(c,now));
         if(c.due.length){
           const text=names[i]+' · '+c.due.join(' · ');

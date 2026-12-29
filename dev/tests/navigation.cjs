@@ -28,7 +28,7 @@ const list = {scrollTop:0};
 const batches = ['one','two'].map(id => ({id,recipe:{name:id},vol:19}));
 const screen = () => history.state.omf.screen;
 const mock = {
-  history, window:{addEventListener:(event,f)=>{if(event==='popstate')onpop=f}, scrollY:0,
+  PartiGyle:{leavePage:()=>true},history, window:{addEventListener:(event,f)=>{if(event==='popstate')onpop=f}, scrollY:0,
     scrollTo(x,y){this.scrollY=y}}, DB:{name:'example'}, CURSCR:'conception', OUTCAT:null,
   S:{kv:{recipe:draft,equip:{vol:30}}, biblio:[]}, BRSW:null, BRKEEP:false, BROPEN:null, BRRUN:null,
   brById:id=>batches.find(b=>b.id===id),
@@ -68,7 +68,7 @@ history.forward();
 assert.equal(mock.BRSW.b.id,'two');
 history.back();
 let dirty=true, visible=false;
-mock.PartiGyle={open(pair){
+mock.PartiGyle={leavePage:()=>true,open(pair){
   visible=true;
   nav.opened({kind:'pair',ids:pair.map(b=>b.id)},()=>{visible=false},()=>!dirty);
 }};

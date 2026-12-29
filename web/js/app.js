@@ -5425,6 +5425,7 @@ function saveNote(r) {
     }, 10000);
 }
 function saveAll() {
+  if(PartiGyle.savePage())return;
   const rec = upsertRecipe(),
     m = $('#hmsg');
   if (m) {
@@ -5885,6 +5886,7 @@ document.addEventListener('click', e => {
   } else if (document.querySelector('header.navopen') && !e.target.closest('#nav')) navOpen(false);
 });
 function show(s) {
+  if(!PartiGyle.leavePage())return;
   brewNavigation.remember();
   navOpen(false);
   {

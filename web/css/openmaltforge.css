@@ -7240,3 +7240,68 @@ a[data-record]:hover { color: var(--bl); }
   padding: 4px 10px;
   cursor: pointer;
 }
+
+/* Linked batch workspace */
+.pgpairlink { display:inline-block; margin:6px 12px; text-decoration:none }
+.pgday { padding:8px 12px 20px; color:var(--t) }
+.pgday [hidden], .pgday .notice:empty { display:none!important }
+.pgday .pgbar, .pgday .pgviews, .pgday .buttons, .pgday .tools {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px;
+}
+.pgday .pgbar, .pgday .pgviews, .pgday .timelines section { margin-bottom:8px }
+.pgday .pgbar #status { margin-left:auto; color:var(--c) }
+.pgday h2 { font:600 14px var(--hf); color:var(--y); margin:4px 0 }
+.pgday h3 { margin:8px 0 4px }
+.pgday p { margin:6px 0; line-height:1.45 }
+.pgday small { font-size:12px; font-weight:600; color:var(--y) }
+.pgday .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.pgday .grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
+  padding:0; margin:6px 0;
+}
+.pgday label { display:grid; gap:3px; min-width:0; color:var(--m) }
+.pgday input, .pgday select, .pgday textarea { width:100%; min-width:0 }
+.pgday textarea { background:var(--in); color:var(--t); border:1px solid var(--b); padding:6px; font:inherit; resize:vertical }
+.pgday details, .pgday output, .pgday .pgsplit { margin:8px 0; display:block }
+.pgday summary { cursor:pointer; color:var(--c) }
+.pgday .pgsplit, .pgday .pgviews [aria-pressed=true], .pgday .clock { color:var(--c) }
+.pgday .pgviews [aria-pressed=true] { border-color:currentColor; font-weight:bold; background:var(--in) }
+.pgday .timelines .tools { float:right; margin:0 0 6px 10px }
+.pgday .timelines > section { clear:both }
+.pgday .timelines h3 { display:inline; margin-left:12px; color:var(--m) }
+.pgday .clock { display:block; font-size:28px; font-weight:700; font-variant-numeric:tabular-nums }
+.pgday .mode { color:var(--m) }
+.pgday .buttons, .pgday .hops { margin:6px 0; line-height:1.6 }
+.pgday .buttons button, .pgday .pgviews button { min-height:30px }
+.pgday .buttons [data-action=start], .pgday .buttons [data-action=next]:first-child { color:var(--y); border-color:var(--y) }
+.pgday .warn { padding:7px; color:var(--y); background:var(--in); border-left:3px solid currentColor; margin:6px 0 }
+.pgday .warn button { margin-left:10px }
+.pgday #prediction, .pgday #allocation { overflow:auto }
+.pgday section { min-width:0 }
+.pgday .tools + .notice, .pgday .hops { color:var(--t) }
+@media(min-width:850px){
+  .pgday .timelines > section { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+  .pgday .timelines > section h3 { margin:0 }
+  .pgday .timelines > section p { margin-left:auto }
+}
+@media(max-width:760px){
+  .pgday { padding:6px }
+  .pgday .pair { grid-template-columns:minmax(0,1fr) }
+  .pgday .timelines .tools { float:none; margin:6px 0 }
+  .pgday button { min-height:36px }
+}
+.pgday .pgtime { display:flex; align-items:center; gap:10px }
+.pgday .pgtrack { position:relative; margin:4px 0 8px }
+.pgday progress { display:block; width:100%; height:6px; border:none; accent-color:var(--c); background:var(--in) }
+.pgday progress::-moz-progress-bar { background:var(--c) }
+.pgday progress::-webkit-progress-bar { background:var(--in) }
+.pgday progress::-webkit-progress-value { background:var(--c) }
+.pgday .pgtrack i { position:absolute; width:2px; height:10px; top:-2px; background:var(--y) }
+.pgday .grid input[type=number] { width:100% }
+@media(max-width:760px){
+  .pgday .pgbar h2 { font-size:12px }
+  .pgday .timelines .tools { display:inline-flex; margin:0 0 6px }
+  .pgday .timelines .tools ~ p:not(.notice) { display:none }
+  .pgday .pgviews { gap:3px }
+  .pgday .pgviews button { flex:1; padding-inline:4px }
+}

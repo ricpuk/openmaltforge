@@ -17,6 +17,13 @@ assert.equal(PartiGyle.balance(plan).blend[1],1.03);
 assert.equal(PartiGyle.metrics(plan.kettles[0]).projected,1.06);
 assert.equal(PartiGyle.metrics(plan.kettles[1]).volume,22);
 assert.equal(PartiGyle.metrics(plan.kettles[0]).abv.toFixed(2),'6.56');
+const page=PartiGyle.render(pair,plan,false);
+assert.match(page,/id="pgclocks"/);
+assert.equal((page.match(/data-view-pg=/g)||[]).length,3);
+assert.doesNotMatch(page,/<dialog|<header|<footer|Offline preview/);
+assert.match(page,/id="saveCurrent"/);
+assert.equal(PartiGyle.savePage(),false);
+assert.equal(PartiGyle.leavePage(),true);
 const plannerMarkup=PartiGyle.render(pair,plan,true);
 const control=key=>plannerMarkup.split('data-path="'+key+'"')[1].split('>')[0];
 for(const key of ['collection.0','collection.1','strike','sparge','actual','used','exchange','dead','retention',

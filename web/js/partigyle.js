@@ -471,7 +471,7 @@ const PartiGyle = (() => {
     const tabs=pair.map((b,i)=>{
       const k=p.kettles[i], path='kettles.'+i+'.',r=b.recipe;
       const hops=(r.hops||[]).map(h=>esc(h.p??h.g)+' g '+esc(h.n)+' · '+(h.use==='Dry hop'?'planned dry hop':esc(h.t)+' min')).join('<br>');
-      return '<section><small>WORT '+(i?'B':'A')+'</small><h2>'+esc(k.name)+'</h2>'+
+      return '<section class="panel"><small>WORT '+(i?'B':'A')+'</small><h2>'+esc(k.name)+'</h2>'+
         '<p>'+esc((r.yeasts||[]).map(y=>y.n).join(', '))+' · '+esc(b.vol)+' L nominal</p>'+
         grid(path,[['label','Equipment profile'],['water','Brewday dilution L',0,500],['psi','Pressure PSI',0,100],['ph','Pre-boil pH',0,14]])+
         '<h3>Wort readings</h3>'+grid(path,[['initial','Before blend L',0,5000],['first','Before blend SG',0.9,1.5]])+
@@ -482,11 +482,18 @@ const PartiGyle = (() => {
         area(path+'next','Learnings for next brew')+
         (preview?'':'<button type="button" data-open="'+i+'">Open batch sheet →</button>')+'</section>';
     }).join('');
-    return '<form><header><div><small>OPENMALTFORGE / '+esc(pair[0].recipe.date)+'</small><h1>Parti-gyle</h1></div><button type="button" id="close">'+(preview?'Reset view':'Close')+'</button></header>'+
+    const heading=preview?'<header><h1>Parti-gyle</h1><button type="button" id="close">Reset view</button></header>':
+      '<div class="pgbar panel"><button type="button" id="close">← Back</button><h2>Parti-gyle · '+esc(pair[0].recipe.date)+'</h2>'+
+      '<span id="status" role="status"></span><button type="button" id="export">Export JSON</button>'+
+      '<button class="go" type="submit" id="saveCurrent">Save current brew</button></div>'+
+      '<div id="pgclocks"></div><div class="pgviews">'+
+      ['Shared mash','Wort readings','Next brew'].map((title,i)=>'<button type="button" data-view-pg="'+i+'">'+title+'</button>').join('')+'</div>';
+    return '<form>'+heading+
       (preview?'<p class="warn">Offline preview · edits only affect this page. Export a copy before closing.</p>':'')+
-      '<section id="planning"><small>AUTOMATIC PLAN</small><h2>Next brew</h2>'+
+      '<section id="planning" class="panel"><h2>Next brew</h2>'+
       '<div id="prediction" aria-live="polite"></div>'+
-      (preview?'':'<button type="button" class="primary" id="scale">Create next brew</button>')+
+      (preview?'':'<button type="button" class="primary go" id="scale">Create next brew</button>')+
+      (preview?'':' <button type="button" id="repeat">Copy without scaling</button>')+
       '<p>Both batches inherit the mash, equipment, hops and yeasts. Measurements start blank. The original brew and stock stay unchanged.</p>'+
       '<details><summary>Runnings distribution and kettle settings</summary>'+
       grid('',[['transfer.0','First to B (L)',0,5000],['transfer.1','Second to A (L)',0,5000]])+
@@ -499,26 +506,44 @@ const PartiGyle = (() => {
         ['yieldPct','Mash efficiency %',0.01,100],['retention','Grain absorption (L/kg)',0,5],['dead','Mash dead space L',0,500],['strike','Strike L',0,5000]])+
       '</details><details><summary>Grain weights, blend and collection instructions</summary>'+
       '<div id="allocation"></div></details></section>'+
-      '<section><small>SHARED MASH</small><h2>'+fmt(grain,2)+' kg grist</h2><p>'+malt.map(x=>esc(x.n)+' '+esc((x.p??x.g)/1000)+' kg').join(' · ')+'</p>'+
+      '<section class="panel" id="pgmash"><h2>'+fmt(grain,2)+' kg grist</h2><p>'+malt.map(x=>esc(x.n)+' '+esc((x.p??x.g)/1000)+' kg').join(' · ')+'</p>'+
       grid('',[['schedule','Schedule name'],['actual','Actual strike L',0,5000],['sparge','Prepared sparge L',0,5000],['used','Sparge used L',0,5000],['exchange','Exchange each way L',0,5000]])+
       '<output id="shared"></output><h3>Rest targets & trial HLT settings</h3>'+
       p.rests.map((row,i)=>grid('rests.'+i+'.',[['0','Rest '+(i+1)+' °C',0,100],['1','Time min',0,600],['2','Ramp °C',0,100],['3','Hold °C',0,100]])).join('')+
       '<details><summary>Measurements & brewday history</summary><p>'+esc((pair[0].recipe.prel||[]).map(x=>x.g).join(' → '))+'</p>'+
       Object.values(pair[0].recipe.jnotes||{}).map(v=>'<p>'+esc(v)+'</p>').join('')+'</details>'+area('journal','Shared brewday journal')+'</section>'+
-      '<div class="pair">'+tabs+'</div><footer><span id="status" role="status"></span><button type="button" id="export">Export JSON</button>'+
-      (preview?'':'<button type="button" id="repeat">Copy without scaling</button><button id="saveCurrent">Save current brew</button>')+'</footer></form>';
+      '<div id="pgreadings" class="pair">'+tabs+'</div>'+
+      (preview?'<footer><span id="status"></span><button type="button" id="export">Export JSON</button></footer>':'')+'</form>';
+  }
+  let active=null;
+  function leavePage(){
+    if(!active)return true;
+    if(!active.leave())return false;
+    active.dismiss(true);
+    return true;
+  }
+  function savePage(){
+    if(!active)return false;
+    active.save();
+    return true;
   }
   function open(pair,preview=false,catalog={}){
     if(!preview && (uPlato() || uGal()))return alert('Use litres and SG for the parti-gyle view.');
-    const p=model(pair), root=document.createElement('dialog');
+    const p=model(pair), root=document.createElement(preview?'dialog':'div');
     p.collection=plannedCollections(p);
     p.transfer??=[0,0];
-    root.style='width:min(1120px,96vw);max-width:96vw;height:92dvh;max-height:92dvh;padding:0;border:0;border-radius:16px;background:#f3f2ec;color:#193e37;overflow:auto';
-    document.body.append(root);
-    const host=document.createElement('div');
-    root.append(host);
-    const ui=host.attachShadow({mode:'open'});
-    ui.innerHTML='<style>'+css+'</style>'+render(pair,p,preview);
+    const previous=document.createDocumentFragment();
+    let ui=root;
+    if(preview){
+      root.style='width:min(1120px,96vw);height:92dvh;background:#f3f2ec;color:#193e37';
+      document.body.append(root);
+      ui=root.appendChild(document.createElement('div')).attachShadow({mode:'open'});
+    }else{
+      root.className='pgday';
+      previous.append(...main.childNodes);
+      main.append(root);
+    }
+    ui.innerHTML=(preview?'<style>'+css+'</style>':'')+render(pair,p,preview);
     const q=s=>ui.querySelector(s), status=q('#status');
     // Computed blends and recorded readings may have more precision than
     // a spinner step. Validate ranges without rounding or rejecting them.
@@ -594,16 +619,31 @@ const PartiGyle = (() => {
         };
         label.append(select);toolbar.append(label);
       }
-      q('header').after(toolbar);
+      const reuse=document.createElement('details');
+      reuse.innerHTML='<summary>Reuse mash or kettle settings</summary>';
+      reuse.append(toolbar);
+      q('#planning').append(reuse);
     }
     update();
     const leave=()=>!busy && (!dirty || confirm('Discard unsaved changes?'));
+    const restore=()=>{
+      if(preview){root.close();return}
+      if(active?.root!==root)return;
+      active=null;
+      if(root.isConnected){
+        if(saved){if(BRSW)brFiche();else brassinsScreen()}
+        else root.replaceWith(previous);
+      }
+    };
+    let saved=false;
     const dismiss=follow=>{
       if(!preview)brewNavigation.closed(follow);
-      root.close();
+      restore();
     };
-    root.oncancel=e=>{e.preventDefault();if(leave())dismiss(false)};
-    root.onclose=()=>root.remove();
+    if(preview){
+      root.oncancel=e=>{e.preventDefault();if(leave())dismiss(false)};
+      root.onclose=()=>root.remove();
+    }
     q('#close').onclick=()=>{if(leave()){dismiss(false);if(preview)open(pair,true,catalog)}};
     q('#export').onclick=()=>{
       const a=document.createElement('a');
@@ -611,11 +651,29 @@ const PartiGyle = (() => {
       a.download='parti-gyle-'+pair[0].recipe.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
     };
     q('form').onsubmit=e=>e.preventDefault();
-    root.showModal();
-    if(preview)return;
+    if(preview){root.showModal();return}
+    const panels=[q('#pgmash'),q('#pgreadings'),q('#planning')];
+    const views=[...ui.querySelectorAll('[data-view-pg]')];
+    const select=index=>panels.forEach((panel,i)=>{
+      panel.hidden=index!==i;
+      views[i].setAttribute('aria-pressed',String(index===i));
+    });
+    views.forEach((button,i)=>button.onclick=()=>select(i));
+    select(0);
+    if(p.split){
+      const blend=document.createElement('p');
+      blend.className='pgsplit';
+      blend.textContent=p.split.map((m,i)=>'Wort '+(i?'B':'A')+' · '+fmt(m.strong,1)+' L first + '+fmt(m.weak,1)+' L second').join('   /   ');
+      q('#pgmash h2').after(blend);
+    }
+    active={root,leave,dismiss,save:()=>commit(false)};
+    root.addEventListener('keydown',event=>{
+      if(event.key==='Escape' && leave())dismiss(false);
+    });
     // Keep the live boil lengths independent of edits to the next brew.
     if(!locked && isPair(pair[0].recipe))syncMash=PgSession.mount(ui,pair,model(pair));
-    brewNavigation.opened({kind:'pair',ids:pair.map(b=>b.id)},()=>root.close(),leave);
+    brewNavigation.opened({kind:'pair',ids:pair.map(b=>b.id)},restore,leave);
+    window.scrollTo(0,0);
     ui.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>{if(leave()){dismiss(true);brOpen(pair[+btn.dataset.open])}});
     if(!isPair(pair[0].recipe))q('#repeat').disabled=true;
     if(locked){status.textContent='Closed batch · read only';q('#saveCurrent').disabled=true}
@@ -627,6 +685,7 @@ const PartiGyle = (() => {
       for(const field of ui.querySelectorAll('input:invalid')) {
         const v=field.validity;
         if(v.stepMismatch && !v.badInput && !v.rangeOverflow && !v.rangeUnderflow)continue;
+        select(panels.findIndex(panel=>panel.contains(field)));
         const panel=field.closest('details');
         if(panel)panel.open=true;
         field.reportValidity();
@@ -638,7 +697,7 @@ const PartiGyle = (() => {
       if(again && (scaled?otherEdits:dirty)){status.textContent='Save other edits or reopen the pair before planning.';return}
 
       if(again && !scaled && !confirm('Create two planned batches for today? The current settings will be reused. No stock will be deducted.'))return;
-      busy=true;host.inert=true;status.textContent='Saving…';
+      busy=true;root.inert=true;status.textContent='Saving…';
       const wasPending=PEND;
       const snapshot=copy(pair.map(b=>b.recipe));
       let created=[];
@@ -650,17 +709,16 @@ const PartiGyle = (() => {
         }else apply(pair,p);
         PEND=true;
         if(await persist()!=='ok')throw Error('Save failed. Check the connection and reload before retrying.');
-        dirty=false;
+        dirty=otherEdits=false;
       }catch(err){
         for(const b of created){const i=brList().indexOf(b);if(i>=0)brList().splice(i,1)}
         pair.forEach((b,i)=>{const r=b.recipe;for(const k of Object.keys(r))delete r[k];Object.assign(r,snapshot[i])});
         PEND=wasPending;
         status.textContent=err.message;
         return;
-      }finally{busy=false;host.inert=false}
-      dismiss(!!created.length);
-      if(BRSW)brFiche();else brassinsScreen();
-      if(created.length)open(created);
+      }finally{busy=false;root.inert=false}
+      if(created.length){dismiss(true);if(BRSW)brFiche();else brassinsScreen();open(created)}
+      else {saved=true;status.textContent='Saved'}
       notify('pg','Parti-gyle · '+(again?'Two planned batches created':'Both batches saved'),'ok');
 
     }
@@ -792,7 +850,7 @@ const PartiGyle = (() => {
       if(b && !pair.includes(b))continue;
       const button=document.createElement('a');
       button.href=brewNavigation.recordPath('partigyle',pair[0].id);
-      button.style='display:inline-block;text-decoration:none;background:#164f42;color:white;padding:10px 16px;margin:6px 12px;border-radius:9px;font-weight:bold;cursor:pointer';
+      button.className='btn pgpairlink';
       button.textContent='Parti-gyle  ·  '+pair[0].recipe.date+'  /  '+brNo(pair[0]).code+' + '+brNo(pair[1]).code;
       button.onclick=e=>{if(brewNavigation.plain(e))open(pair)};
       el.prepend(button);
@@ -817,5 +875,5 @@ const PartiGyle = (() => {
   output,.warn{display:block;background:#e6f4ee;padding:12px;border-radius:8px;margin:12px 0}.warn{background:#fff1d9;color:#80470c}
   details{padding:10px 0}details p{margin-top:8px} @media(max-width:760px){.pair{grid-template-columns:1fr}form{padding:0 10px}footer{position:static}section{padding:12px}}
   `;
-  return {numberAttrs,plannedCollections,newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
+  return {leavePage,savePage,numberAttrs,plannedCollections,newPair,components,parents,template,library,editParent,mount,open,choose,isPair,plannedOG,pairs,model,apply,repeat,balance,metrics,efficiency,render,allocate,allocationHtml,createPlan,batchPlan,draft,forecast,forecastFor,summary};
 })();

@@ -46,7 +46,7 @@ function browser(){
     Date:{now:()=>now},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
     clearInterval(){},setInterval(fn){tick=fn},confirm:()=>true};
   const session=vm.runInNewContext(source+'\nPgSession',env);
-  session.mount({querySelector:()=>({after(){}})},pair,plan);
+  session.mount({querySelector:()=>({append(){}})},pair,plan);
   const act=(i,action)=>host.onclick({target:{dataset:{action},closest:()=>cards[i]}});
   return {act,cards,tick};
 }
