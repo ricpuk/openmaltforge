@@ -7268,12 +7268,20 @@ a[data-record]:hover { color: var(--bl); }
 .pgday .pgviews [aria-pressed=true] { border-color:currentColor; font-weight:bold; background:var(--in) }
 .pgday .timelines .tools { float:right; margin:0 0 6px 10px }
 .pgday .timelines > section { clear:both }
-.pgday .timelines h3 { display:inline; margin-left:12px; color:var(--m) }
 .pgday .clock { display:block; font-size:28px; font-weight:700; font-variant-numeric:tabular-nums }
-.pgday .mode { color:var(--m) }
 .pgday .buttons, .pgday .hops { margin:6px 0; line-height:1.6 }
 .pgday .buttons button, .pgday .pgviews button { min-height:30px }
-.pgday .buttons [data-action=start], .pgday .buttons [data-action=next]:first-child { color:var(--y); border-color:var(--y) }
+.pgday .timer-row { gap:8px; margin:2px 0 }
+.pgday .timer-row > b { overflow-wrap:anywhere; line-height:1.35 }
+.pgday .timer-row > b span { color:var(--m); font-weight:normal }
+.pgday .timer-row .clock { line-height:1.3 }
+.pgday .timer-row .clock:empty { display:none }
+.pgday .timer-row .timer-options { margin:0 }
+.pgday .timer-options summary { padding:5px 7px; color:var(--t); cursor:pointer }
+.pgday .timer-options[open] { flex-basis:100% }
+.pgday .timer-options .buttons { margin:0 }
+.pgday .timer-options [data-action=reset] { margin-left:auto }
+.pgday .timelines .hops b { font-variant-numeric:tabular-nums }
 .pgday .warn { padding:7px; color:var(--y); background:var(--in); border-left:3px solid currentColor; margin:6px 0 }
 .pgday .warn button { margin-left:10px }
 .pgday #prediction, .pgday #allocation { overflow:auto }
@@ -7281,16 +7289,16 @@ a[data-record]:hover { color: var(--bl); }
 .pgday .tools + .notice, .pgday .hops { color:var(--t) }
 @media(min-width:850px){
   .pgday .timelines > section { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-  .pgday .timelines > section h3 { margin:0 }
+  .pgday .timelines > section .timer-row:has(details[open]) { width:100% }
   .pgday .timelines > section p { margin-left:auto }
 }
 @media(max-width:760px){
   .pgday { padding:6px }
   .pgday .pair { grid-template-columns:minmax(0,1fr) }
+  .pgday .timer-options summary { padding:8px }
   .pgday .timelines .tools { float:none; margin:6px 0 }
   .pgday button { min-height:36px }
 }
-.pgday .pgtime { display:flex; align-items:center; gap:10px }
 .pgday .pgtrack { position:relative; margin:4px 0 8px }
 .pgday progress { display:block; width:100%; height:6px; border:none; accent-color:var(--c); background:var(--in) }
 .pgday progress::-moz-progress-bar { background:var(--c) }
@@ -7304,4 +7312,8 @@ a[data-record]:hover { color: var(--bl); }
   .pgday .timelines .tools ~ p:not(.notice) { display:none }
   .pgday .pgviews { gap:3px }
   .pgday .pgviews button { flex:1; padding-inline:4px }
+}
+@media(max-width:520px){
+  .pgday .timer-row > b { flex-basis:100% }
+  .pgday .timer-row { row-gap:3px }
 }

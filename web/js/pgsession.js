@@ -142,10 +142,13 @@ const PgSession=(()=>{
   function controls(c,i,title){
     const s=c.steps[c.index],running=c.start!==null;
     const done=s && s.duration!==null && !running && c.elapsed>=s.duration;
-    if(i>=3)return '<div class="buttons"><b>'+escape(s.name)+'</b><strong class="clock"></strong>'+
-      (c.due.length?'<span class="warn" role="alert">Time up</span>'+button('ack','Acknowledge'):
-        done?button('restart','Restart'):button(running?'pause':'start',running?'Pause':'Resume'))+
-      button('remove','Remove')+'</div>';
+    const row=(name,action,options,stage='')=>
+      '<div class="buttons timer-row"><b>'+escape(name)+(stage?'<span> · '+escape(stage)+'</span>':'')+'</b>'+
+      '<strong class="clock"></strong>'+action+options+'</div>';
+    if(i>=3)return row(s.name,
+      c.due.length?'<span class="warn" role="alert">Time up</span>'+button('ack','Acknowledge'):
+        done?button('restart','Restart'):button(running?'pause':'start',running?'Pause':'Resume'),
+      button('remove','Remove'));
     const upcoming=s?.events.filter((e,j)=>!c.fired.includes(e.key??j))
       .map(e=>({...e,left:remaining(s,e)})).sort((a,b)=>b.left-a.left)||[];
     const pitch=i && c.index===2;
@@ -154,15 +157,18 @@ const PgSession=(()=>{
       c.index===c.steps.length-1?'Finish mash':'Next rest';
     const track=i && s?.duration?'<div class="pgtrack"><progress aria-label="'+names[i]+' boil" max="'+s.duration+'" value="0"></progress>'+
       upcoming.map(e=>'<i style="left:'+Math.max(0,100-100*e.left/s.duration)+'%" title="'+escape(e.label).replaceAll('"','&quot;')+'"></i>').join('')+'</div>':'';
-    return '<small>'+names[i]+(title?' · '+escape(title.replace(/^Parti-gyle [AB] · /,'')):'')+'</small><h3>'+escape(s?.name||(i?'Pitched':'Mash complete'))+'</h3>'+
-      '<div class="pgtime"><strong class="clock"></strong><span class="mode">'+(s?(done?'Finished':running?'Running':c.started?'Paused':'Ready') :'')+'</span></div>'+track+
+    const name=names[i]+(title?' · '+title.replace(/^Parti-gyle [AB] · /,''):'');
+    const stage=s?.name||(i?'Pitched':'Mash complete');
+    const advance=s&&!c.due.length?button('next',next):'';
+    const timed=s&&s.duration!==null&&!done;
+    const play=s&&!done&&!pitch?button(running?'pause':'start',
+      running?'Pause':c.started?'Resume':s.rinse?'Start sparge':i===0?'Start rest':c.index===0?'Start boil':'Start chilling'):'';
+    const options='<details class="timer-options"><summary>Adjust</summary><div class="buttons">'+
+      (timed?button('less','−1 min')+button('more','+1 min')+advance:'')+
+      button('reset','Reset')+'</div></details>';
+    return row(name,play+(timed?'':advance),options,stage)+track+
       (s?.yeast?'<p>'+escape(s.yeast)+'</p>':'')+
       (c.due.length?'<div role="alert" class="warn"><b>'+names[i]+'</b> · '+c.due.map(escape).join(' · ')+button('ack','Acknowledge')+'</div>':'')+
-      '<div class="buttons">'+
-      (s&&!done&&!pitch?button(running?'pause':'start',running?'Pause':c.started?'Resume':s.rinse?'Start sparge':i===0?'Start rest':c.index===0?'Start boil':'Start chilling'):'')+
-      (s&&s.duration!==null&&!done?button('less','−1 min')+button('more','+1 min'):'')+
-      (s&&!c.due.length?button('next',next):'')+
-      button('reset','Reset')+'</div>'+
       (upcoming.length?'<div class="hops">'+upcoming.map(e=>'<div><b data-pg-left="'+e.left+'"></b> · '+escape(e.label)+' (at '+time(e.left)+' left)</div>').join('')+'</div>':'')+
       (!i && s?'<p>'+c.steps.slice(c.index+1).map(x=>escape(x.name)+' · '+(x.duration===null?'Stopwatch':time(x.duration))).join(' → ')+'</p>':'');
   }
@@ -221,7 +227,11 @@ const PgSession=(()=>{
       if(notifications)notifications.textContent=session.notify?'Disable notifications':'Enable notifications';
     }
     syncNotify();
-    const draw=i=>{cards[i].innerHTML=controls(clocks[i],i,titles[i])};
+    const draw=i=>{
+      const adjusting=cards[i].querySelector('.timer-options')?.open;
+      cards[i].innerHTML=controls(clocks[i],i,titles[i]);
+      if(adjusting)cards[i].querySelector('.timer-options').open=true;
+    };
     function dueIn(c,step,left,now){
       const delay=step.duration-elapsed(c,now)-left;
       if(!c.started)return delay<=0?'At start':time(delay)+' after start';

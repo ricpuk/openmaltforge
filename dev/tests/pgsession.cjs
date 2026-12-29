@@ -102,6 +102,8 @@ function browser(){
     ui.field('label').value=name;ui.field('minutes').value='2';
     await ui.act(0,'add');
   }
+  for(const card of ui.cards)assert.match(card.innerHTML,/class="buttons timer-row"/);
+  assert.match(ui.cards[1].innerHTML,/Start boil.*<summary>Adjust.*End boil early.*Reset/);
   await ui.act(3,'pause');
   now+=2*minute;
   ui=browser();
