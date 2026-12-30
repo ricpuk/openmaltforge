@@ -843,9 +843,9 @@ const PartiGyle = (() => {
     if(!b){
       const link=document.createElement('button');
       link.textContent='Link existing batches';
-      link.style='margin:10px 12px;padding:8px 14px;cursor:pointer';
       link.onclick=()=>choose();
-      el.prepend(link);
+      el.querySelector('h3 .vwc').append(link);
+      return;
     }
     for(const pair of pairs(brList())){
       if(b && !pair.includes(b))continue;

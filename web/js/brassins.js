@@ -281,6 +281,31 @@ function brRow(b, i) {
 /* ---------- écran « Brassin » : liste ou cartes (fond ambré) ---------- */
 const BRC = ['name', 'ver', 'no', 'style', 'statut', 'date', 'ogp', 'og', 'fg', 'abv', 'eff'],
   BRNUM = { ver: 1, ogp: 1, og: 1, fg: 1, abv: 1, eff: 1 };
+// Keep the original batch indexes for edit, sheet, timer and delete actions.
+const brExpandedPairs = new WeakSet();
+const brWortName = row => row.name.replace(/^Parti-gyle [AB] · /i, '');
+function brGroups(rows, pairs, matches, compare) {
+  const byBatch = new Map(rows.map(row => [row.b, row]));
+  const parents = new Map();
+  for (const pair of pairs) {
+    const children = pair.map(b => byBatch.get(b));
+    if (!children.every(Boolean) || pair.some(b => parents.has(b))) continue;
+    const label = 'Parti-gyle · ' + children.map(brWortName).join(' + ');
+    const group = {children, label};
+    for (const b of pair) parents.set(b, group);
+  }
+  const visible = rows.filter(row => matches(row, parents.get(row.b)?.label)).sort(compare);
+  const seen = new Set(), groups = [];
+  for (const row of visible) {
+    const group = parents.get(row.b);
+    if (!group) groups.push({row});
+    else if (!seen.has(group)) {
+      seen.add(group);
+      groups.push(group);
+    }
+  }
+  return groups;
+}
 function brassinsScreen() {
   const E = S.kv.equip,
     cv = E.brview === 'cards',
@@ -320,19 +345,17 @@ function brassinsScreen() {
           : c === 'ver'
             ? +v
             : Math.round(v);
-  let L = brList().map(brRow);
+  const all = brList().map(brRow);
   const fa = Object.entries(F).filter(([, v]) => v !== '');
-  if (fa.length)
-    L = L.filter(x =>
+  const matches = (x, label) =>
       fa.every(([c, v]) => {
         if (BRNUM[c]) {
           const f = numFilter(v);
           if (f) return x[c] != null && isFinite(+x[c]) && f(numV(c, +x[c]));
         }
-        return nrm(txt(x)[c]).includes(nrm(v));
-      })
-    );
-  L.sort((a, b) => {
+        return nrm(txt(x)[c]).includes(nrm(v)) || (c === 'name' && label && nrm(label).includes(nrm(v)));
+      });
+  const compare = (a, b) => {
     const c = so.c;
     if (c === 'no') return so.d * (a.no.y === b.no.y ? a.no.n - b.no.n : a.no.y < b.no.y ? -1 : 1);
     if (BRNUM[c]) return so.d * ((+a[c] || 0) - (+b[c] || 0));
@@ -343,7 +366,28 @@ function brassinsScreen() {
         sensitivity: 'base'
       })
     );
-  });
+  };
+  const groups = brGroups(all, PartiGyle.pairs(brList()), matches, compare);
+  const count = groups.reduce((n,g) => n + (g.children?.length || 1), 0);
+  const pairedRows = new Map();
+  const renderGroup = (group, render) => {
+    if (group.row) return render(group.row);
+    const [a,b] = group.children;
+    pairedRows.set(a.i,group);
+    const open = brExpandedPairs.has(a.b);
+    const prefix = 'brpair-' + a.i;
+    const toggle = `<button type="button" class="brpair-toggle" aria-expanded="${open}" aria-controls="${prefix}-0 ${prefix}-1">${hh(group.label)}</button>`;
+    const session = `<a class="btn brpair-session" href="${esc(brewNavigation.recordPath('partigyle',a.b.id))}">Brew session</a>`;
+    const codes = hh(a.no.code + ' + ' + b.no.code);
+    const date = hh(fd(a.date));
+    const status = hh(a.statut === b.statut ? a.statut : a.statut + ' / ' + b.statut);
+    const attrs = `class="brpair" data-pair-index="${a.i}"`;
+    const parent = cv
+      ? `<div ${attrs}>${toggle}<div>${codes}</div><div>${date} · ${status}</div>${session}</div>`
+      : `<tr ${attrs}><td colspan="4">${toggle}</td><td>${status}</td><td>${date}</td><td colspan="6"><div class="brpair-meta">${codes}${session}</div></td></tr>`;
+    return parent + group.children.map((row,i) => render(row,
+      `id="${prefix}-${i}" data-wort-side="${i?'B':'A'}"${open?'':' hidden'}`)).join('');
+  };
   const fi = c =>
       `<input class="fi" data-brf="${c}" value="${esc(F[c] || '')}" placeholder="${cv ? BRL[c] : 'filtrer…'}" title="${BRNUM[c] ? esc(FNUMTIP) : 'Filtrer : ' + BRL[c]}" autocomplete="off">`,
     fx = `<button class="fx" id="brfclr" title="Effacer tous les filtres">${ic('eraser')}</button>`,
@@ -354,21 +398,37 @@ function brassinsScreen() {
     none = `<div class="brnone">${fa.length ? 'Aucun brassin ne correspond aux filtres.' : 'Aucun brassin. Dans la Conception, l’icône « Brasser » (à côté de Calculer) crée un brassin de la recette en cours.'}</div>`;
   let body;
   if (cv) {
-    const card = x => {
+    const card = (x,attrs="") => {
       const t = txt(x);
-      return `<div class="bcard${bxLand() ? ' land' : ''}" data-bro="${x.i}" title="Ouvrir la fiche du brassin"><div class="bact"><button data-bro="${x.i}" title="Modifier le brassin">✎</button><button data-brsh="${x.i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[x.i] || {}).statut === 'fini' ? '' : `<button data-brrun="${x.i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${x.i}" title="Supprimer le brassin">✕</button></div>
-<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${brewNavigation.link("batches",x.b.id,x.name)}</h4><div class="bs"><b>${hh(t.no)}</b> · Version ${x.ver} · ${hh(x.statut)}</div><div class="bs">${hh(String(x.style).replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">📅 ${hh(t.date || '-')}</div>
+      return `<div ${attrs} class="bcard${bxLand() ? ' land' : ''}" data-bro="${x.i}" title="Ouvrir la fiche du brassin"><div class="bact"><button data-bro="${x.i}" title="Modifier le brassin">✎</button><button data-brsh="${x.i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[x.i] || {}).statut === 'fini' ? '' : `<button data-brrun="${x.i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${x.i}" title="Supprimer le brassin">✕</button></div>
+<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${brewNavigation.link("batches",x.b.id,attrs?brWortName(x):x.name)}</h4><div class="bs"><b>${hh(t.no)}</b> · Version ${x.ver} · ${hh(x.statut)}</div><div class="bs">${hh(String(x.style).replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">📅 ${hh(t.date || '-')}</div>
 <div class="bnum"><div><b>${x.og ? dF(x.og) : '-'}</b><span>DI</span></div><div><b>${x.fg ? dF(x.fg) : '-'}</b><span>DF</span></div><div><b>${x.abv == null ? '-' : nf(x.abv, 1) + ' %'}</b><span>Alcool</span></div><div><b>${x.eff == null ? '-' : nf(x.eff, 0) + ' %'}</b><span>Rendement</span></div></div></div></div>`;
     };
-    body = `<div class="bcards${bxLand() ? ' land' : ''}"><div class="bsort noprint">Trier par <select id="brsortsel">${BRC.map(c => `<option value="${c}"${so.c === c ? ' selected' : ''}>${BRL[c]}</option>`).join('')}</select><button id="brsortdir" title="Inverser l’ordre">${so.d === -1 ? '↓' : '↑'}</button></div><div class="bflt noprint">${BRC.map(fi).join('')}${fx}</div><div class="bgrid">${L.map(card).join('') || none}</div></div>`;
+    body = `<div class="bcards${bxLand() ? ' land' : ''}"><div class="bsort noprint">Trier par <select id="brsortsel">${BRC.map(c => `<option value="${c}"${so.c === c ? ' selected' : ''}>${BRL[c]}</option>`).join('')}</select><button id="brsortdir" title="Inverser l’ordre">${so.d === -1 ? '↓' : '↑'}</button></div><div class="bflt noprint">${BRC.map(fi).join('')}${fx}</div><div class="bgrid">${groups.map(g=>renderGroup(g,card)).join('') || none}</div></div>`;
   } else {
-    const rows = L.map(x => {
+    const row = (x,attrs="") => {
       const t = txt(x);
-      return `<tr tabindex="-1"><td class="nm">${brewNavigation.link("batches",x.b.id,x.name)}</td><td>${x.ver}</td><td>${hh(t.no)}</td><td>${hh(x.style)}</td><td>${hh(x.statut)}</td><td>${hh(t.date)}</td><td>${t.ogp}</td><td>${t.og}</td><td>${t.fg}</td><td>${t.abv}</td><td>${t.eff}</td><td class="act"><span class="acts">${acts(x.i)}</span></td></tr>`;
-    }).join('');
-    body = `<div class="scr"><table class="db lib brl"><tr class="flt">${BRC.map(c => `<th>${fi(c)}</th>`).join('')}<th>${fx}</th></tr><tr class="hd">${BRC.map(th).join('')}<th></th></tr>${rows || `<tr><td colspan="11">${none}</td></tr>`}</table></div>`;
+      return `<tr ${attrs} tabindex="-1"><td class="nm">${brewNavigation.link("batches",x.b.id,attrs?brWortName(x):x.name)}</td><td>${x.ver}</td><td>${hh(t.no)}</td><td>${hh(x.style)}</td><td>${hh(x.statut)}</td><td>${hh(t.date)}</td><td>${t.ogp}</td><td>${t.og}</td><td>${t.fg}</td><td>${t.abv}</td><td>${t.eff}</td><td class="act"><span class="acts">${acts(x.i)}</span></td></tr>`;
+    };
+    const rows = groups.map(g=>renderGroup(g,row)).join('');
+    body = `<div class="scr"><table class="db lib brl"><tr class="flt">${BRC.map(c => `<th>${fi(c)}</th>`).join('')}<th>${fx}</th></tr><tr class="hd">${BRC.map(th).join('')}<th></th></tr>${rows || `<tr><td colspan="12">${none}</td></tr>`}</table></div>`;
   }
-  main.innerHTML = `<div class="panel" style="margin:10px 12px"><h3>Brassins (${fa.length ? L.length + ' / ' : ''}${brList().length})<span class="vwc"><button id="brview" title="Basculer entre la vue liste et la vue cartes">${cv ? '☰ Vue liste' : '▦ Vue cartes'}</button>${cv && bxLandOk() ? `<button id="bland" class="thsw blsw${E.bland ? ' dark' : ''}" role="switch" aria-checked="${E.bland ? 'true' : 'false'}" title="${E.bland ? 'Passer les cartes en portrait' : 'Passer les cartes en paysage'}"><span class="thk"></span>${ic('paysage').replace('<svg class="', '<svg class="thmo ')}${ic('portrait').replace('<svg class="', '<svg class="thsu ')}</button>` : ''}</span></h3>${body}</div>`;
+  main.innerHTML = `<div class="panel" style="margin:10px 12px"><h3>Brassins (${fa.length ? count + ' / ' : ''}${brList().length})<span class="vwc"><button id="brview" title="Basculer entre la vue liste et la vue cartes">${cv ? '☰ Vue liste' : '▦ Vue cartes'}</button>${cv && bxLandOk() ? `<button id="bland" class="thsw blsw${E.bland ? ' dark' : ''}" role="switch" aria-checked="${E.bland ? 'true' : 'false'}" title="${E.bland ? 'Passer les cartes en portrait' : 'Passer les cartes en paysage'}"><span class="thk"></span>${ic('paysage').replace('<svg class="', '<svg class="thmo ')}${ic('portrait').replace('<svg class="', '<svg class="thsu ')}</button>` : ''}</span></h3>${body}</div>`;
+  main.querySelectorAll('[data-pair-index]').forEach(parent => {
+    const a=all[+parent.dataset.pairIndex].b;
+    const group=pairedRows.get(+parent.dataset.pairIndex);
+    const toggle=parent.querySelector('.brpair-toggle');
+    parent.onclick=e=>{
+      if(e.target.closest('a'))return;
+      const expand=toggle.getAttribute('aria-expanded')!=='true';
+      if(expand)brExpandedPairs.add(a);else brExpandedPairs.delete(a);
+      toggle.setAttribute('aria-expanded',String(expand));
+      for(const id of toggle.getAttribute('aria-controls').split(' '))document.getElementById(id).hidden=!expand;
+    };
+    parent.querySelector('a').onclick=e=>{
+      if(brewNavigation.plain(e))PartiGyle.open(group.children.map(row=>row.b));
+    };
+  });
   PartiGyle.mount(main);
 }
 /* ---------- fiche du brassin ---------- */

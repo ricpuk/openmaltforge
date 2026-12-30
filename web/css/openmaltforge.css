@@ -7343,3 +7343,29 @@ a[data-record]:hover { color: var(--bl); }
   .pgday .pg-presets [data-action=preset-mash] { grid-column:1/-1 }
   .pgday .pg-custom button { min-height:36px }
 }
+
+/* A linked brew occupies one position in the ordinary batch list. */
+[data-wort-side][hidden] { display:none!important }
+.brpair { cursor:pointer }
+.brpair .brpair-toggle {
+  display:flex; text-align:left; align-items:center; gap:8px;
+  color:inherit; font-weight:600; background:none; border:0; padding:5px 0;
+  white-space:normal; overflow-wrap:anywhere
+}
+.brpair-toggle::before { content:'▶'; color:var(--c); font-size:11px }
+.brpair-toggle[aria-expanded=true]::before { transform:rotate(90deg) }
+.brpair-session { display:inline-block; text-decoration:none; white-space:nowrap; padding:4px 8px }
+table.brl .brpair td { background:var(--in); text-align:left; white-space:normal }
+.brpair-meta { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap }
+table.brl [data-wort-side] td.nm { padding-left:24px; border-left:3px solid var(--c) }
+table.brl [data-wort-side] td.nm::before, .bcard[data-wort-side] h4::before {
+  font-weight:bold; color:var(--c); margin-right:6px
+}
+table.brl [data-wort-side=A] td.nm::before, .bcard[data-wort-side=A] h4::before {content:'A'}
+table.brl [data-wort-side=B] td.nm::before, .bcard[data-wort-side=B] h4::before {content:'B'}
+.bgrid .brpair { background:var(--p); color:var(--t); padding:14px; border-radius:8px; display:flex; flex-direction:column; gap:10px; align-items:flex-start; justify-content:center }
+.bgrid .brpair:has([aria-expanded=true]) { outline:2px solid var(--c) }
+@media(max-width:768px){
+  #main .panel > h3:has(+ .scr .brl), #main .panel > h3:has(+ .bcards) {flex-wrap:wrap}
+  h3 .vwc:has(#brview) { flex-wrap:wrap }
+}
