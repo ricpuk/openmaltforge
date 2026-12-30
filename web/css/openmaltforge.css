@@ -7346,25 +7346,23 @@ a[data-record]:hover { color: var(--bl); }
 
 /* A linked brew occupies one position in the ordinary batch list. */
 [data-wort-side][hidden] { display:none!important }
-.brpair { cursor:pointer }
-.brpair .brpair-toggle {
-  display:flex; text-align:left; align-items:center; gap:8px;
-  color:inherit; font-weight:600; background:none; border:0; padding:5px 0;
-  white-space:normal; overflow-wrap:anywhere
+[data-pair-index] { cursor:pointer }
+[data-pair-index] .brpair-toggle {
+  background:transparent; color:inherit; border:0; padding:0; font:inherit;
+  text-align:inherit; white-space:normal; overflow-wrap:anywhere;
+  text-decoration:underline; text-underline-offset:3px
 }
-.brpair-toggle::before { content:'▶'; color:var(--c); font-size:11px }
+.brpair-toggle:hover { color:var(--bl) }
+.brpair-toggle::before { content:'▸'; display:inline-block; margin-right:5px }
 .brpair-toggle[aria-expanded=true]::before { transform:rotate(90deg) }
-.brpair-session { display:inline-block; text-decoration:none; white-space:nowrap; padding:4px 8px }
-table.brl .brpair td { background:var(--in); text-align:left; white-space:normal }
-.brpair-meta { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap }
-table.brl [data-wort-side] td.nm { padding-left:24px; border-left:3px solid var(--c) }
-table.brl [data-wort-side] td.nm::before, .bcard[data-wort-side] h4::before {
-  font-weight:bold; color:var(--c); margin-right:6px
-}
-table.brl [data-wort-side=A] td.nm::before, .bcard[data-wort-side=A] h4::before {content:'A'}
-table.brl [data-wort-side=B] td.nm::before, .bcard[data-wort-side=B] h4::before {content:'B'}
-.bgrid .brpair { background:var(--p); color:var(--t); padding:14px; border-radius:8px; display:flex; flex-direction:column; gap:10px; align-items:flex-start; justify-content:center }
-.bgrid .brpair:has([aria-expanded=true]) { outline:2px solid var(--c) }
+.brpair-session { color:inherit; display:inline-flex; align-items:center; padding:2px 6px }
+.brpair-session:hover { color:var(--bl) }
+.bcard .bact .brpair-session { border:1px solid var(--b); border-radius:4px }
+.bcard:focus-within .bact { opacity:1 }
+@media(hover:none){ .bcard .bact { opacity:1 } }
+table.brl [data-wort-side] td.nm { padding-left:18px }
+table.brl [data-wort-side=A] td.nm::before, .bcard[data-wort-side=A] h4::before {content:'A · '}
+table.brl [data-wort-side=B] td.nm::before, .bcard[data-wort-side=B] h4::before {content:'B · '}
 @media(max-width:768px){
   #main .panel > h3:has(+ .scr .brl), #main .panel > h3:has(+ .bcards) {flex-wrap:wrap}
   h3 .vwc:has(#brview) { flex-wrap:wrap }

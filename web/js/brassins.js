@@ -377,14 +377,8 @@ function brassinsScreen() {
     const open = brExpandedPairs.has(a.b);
     const prefix = 'brpair-' + a.i;
     const toggle = `<button type="button" class="brpair-toggle" aria-expanded="${open}" aria-controls="${prefix}-0 ${prefix}-1">${hh(group.label)}</button>`;
-    const session = `<a class="btn brpair-session" href="${esc(brewNavigation.recordPath('partigyle',a.b.id))}">Brew session</a>`;
-    const codes = hh(a.no.code + ' + ' + b.no.code);
-    const date = hh(fd(a.date));
-    const status = hh(a.statut === b.statut ? a.statut : a.statut + ' / ' + b.statut);
-    const attrs = `class="brpair" data-pair-index="${a.i}"`;
-    const parent = cv
-      ? `<div ${attrs}>${toggle}<div>${codes}</div><div>${date} · ${status}</div>${session}</div>`
-      : `<tr ${attrs}><td colspan="4">${toggle}</td><td>${status}</td><td>${date}</td><td colspan="6"><div class="brpair-meta">${codes}${session}</div></td></tr>`;
+    const session = `<a class="brpair-session" title="Open shared brew session" aria-label="Open shared brew session" href="${esc(brewNavigation.recordPath('partigyle',a.b.id))}">${ic('timer')}</a>`;
+    const parent = render(a, `data-pair-index="${a.i}"`, {toggle,session,other:b});
     return parent + group.children.map((row,i) => render(row,
       `id="${prefix}-${i}" data-wort-side="${i?'B':'A'}"${open?'':' hidden'}`)).join('');
   };
@@ -396,19 +390,36 @@ function brassinsScreen() {
     acts = i =>
       `<button class="pen" data-bro="${i}" title="Ouvrir la fiche du brassin">✎</button><button class="pen" data-brsh="${i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[i] || {}).statut === 'fini' ? `<button class="pen" disabled style="visibility:hidden" aria-hidden="true">${ic('rotccw')}</button>` : `<button class="pen" data-brrun="${i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${i}" title="Supprimer le brassin">✕</button>`,
     none = `<div class="brnone">${fa.length ? 'Aucun brassin ne correspond aux filtres.' : 'Aucun brassin. Dans la Conception, l’icône « Brasser » (à côté de Calculer) crée un brassin de la recette en cours.'}</div>`;
+  // Use the ordinary batch templates for every entry. Different readings
+  // stay in A/B order within the same column, never averaged.
+  const values = (x, pair, format) => {
+    const first = format(x);
+    if (!pair) return first;
+    const second = format(pair.other);
+    return first === second ? first : (first || '–') + '<br>' + (second || '–');
+  };
+  const batchTitle = (x,attrs,pair) => pair ? pair.toggle :
+    brewNavigation.link("batches", x.b.id, attrs ? brWortName(x) : x.name);
   let body;
   if (cv) {
-    const card = (x,attrs="") => {
+    const card = (x,attrs="",pair=null) => {
       const t = txt(x);
-      return `<div ${attrs} class="bcard${bxLand() ? ' land' : ''}" data-bro="${x.i}" title="Ouvrir la fiche du brassin"><div class="bact"><button data-bro="${x.i}" title="Modifier le brassin">✎</button><button data-brsh="${x.i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[x.i] || {}).statut === 'fini' ? '' : `<button data-brrun="${x.i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${x.i}" title="Supprimer le brassin">✕</button></div>
-<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${brewNavigation.link("batches",x.b.id,attrs?brWortName(x):x.name)}</h4><div class="bs"><b>${hh(t.no)}</b> · Version ${x.ver} · ${hh(x.statut)}</div><div class="bs">${hh(String(x.style).replace(/^\d+[A-Za-z]?\s+/, '')) || '&nbsp;'}</div><div class="bs">📅 ${hh(t.date || '-')}</div>
-<div class="bnum"><div><b>${x.og ? dF(x.og) : '-'}</b><span>DI</span></div><div><b>${x.fg ? dF(x.fg) : '-'}</b><span>DF</span></div><div><b>${x.abv == null ? '-' : nf(x.abv, 1) + ' %'}</b><span>Alcool</span></div><div><b>${x.eff == null ? '-' : nf(x.eff, 0) + ' %'}</b><span>Rendement</span></div></div></div></div>`;
+      const action = pair ? pair.session : `<button data-bro="${x.i}" title="Modifier le brassin">✎</button><button data-brsh="${x.i}" title="Feuille de brassage du brassin">${ic('nsheet')}</button>${(brList()[x.i] || {}).statut === 'fini' ? '' : `<button data-brrun="${x.i}" title="Reprendre le déroulé du brassin">${ic('rotccw')}</button>`}<button class="x" data-brdel="${x.i}" title="Supprimer le brassin">✕</button>`;
+      const open = pair ? '' : `data-bro="${x.i}" title="Ouvrir la fiche du brassin"`;
+      const metric = (label,format) => `<div><b>${values(x,pair,format)}</b><span>${label}</span></div>`;
+      return `<div ${attrs} class="bcard${bxLand() ? ' land' : ''}" ${open}><div class="bact">${action}</div>
+<div class="bglass">${bxMug(bxColor(x.k.c.ebc))}</div><div class="bbody"><h4>${batchTitle(x,attrs,pair)}</h4>
+<div class="bs"><b>${hh(t.no)}${pair?' + '+hh(pair.other.no.code):''}</b> · Version ${values(x,pair,r=>r.ver)} · ${values(x,pair,r=>hh(r.statut))}</div>
+<div class="bs">${values(x,pair,r=>hh(String(r.style).replace(/^\d+[A-Za-z]?\s+/, ''))) || '&nbsp;'}</div>
+<div class="bs">📅 ${values(x,pair,r=>hh(fd(r.date)||'-'))}</div>
+<div class="bnum">${metric('DI',r=>r.og?dF(r.og):'-')}${metric('DF',r=>r.fg?dF(r.fg):'-')}${metric('Alcool',r=>r.abv==null?'-':nf(r.abv,1)+' %')}${metric('Rendement',r=>r.eff==null?'-':nf(r.eff,0)+' %')}</div></div></div>`;
     };
     body = `<div class="bcards${bxLand() ? ' land' : ''}"><div class="bsort noprint">Trier par <select id="brsortsel">${BRC.map(c => `<option value="${c}"${so.c === c ? ' selected' : ''}>${BRL[c]}</option>`).join('')}</select><button id="brsortdir" title="Inverser l’ordre">${so.d === -1 ? '↓' : '↑'}</button></div><div class="bflt noprint">${BRC.map(fi).join('')}${fx}</div><div class="bgrid">${groups.map(g=>renderGroup(g,card)).join('') || none}</div></div>`;
   } else {
-    const row = (x,attrs="") => {
-      const t = txt(x);
-      return `<tr ${attrs} tabindex="-1"><td class="nm">${brewNavigation.link("batches",x.b.id,attrs?brWortName(x):x.name)}</td><td>${x.ver}</td><td>${hh(t.no)}</td><td>${hh(x.style)}</td><td>${hh(x.statut)}</td><td>${hh(t.date)}</td><td>${t.ogp}</td><td>${t.og}</td><td>${t.fg}</td><td>${t.abv}</td><td>${t.eff}</td><td class="act"><span class="acts">${acts(x.i)}</span></td></tr>`;
+    const row = (x,attrs="",pair=null) => {
+      const first=txt(x), second=pair && txt(pair.other);
+      const cells=BRC.slice(1).map(key=>`<td>${values(x,pair,r=>hh((r===x?first:second)[key]))}</td>`).join('');
+      return `<tr ${attrs} tabindex="-1"><td class="nm">${batchTitle(x,attrs,pair)}</td>${cells}<td class="act"><span class="acts">${pair?pair.session:acts(x.i)}</span></td></tr>`;
     };
     const rows = groups.map(g=>renderGroup(g,row)).join('');
     body = `<div class="scr"><table class="db lib brl"><tr class="flt">${BRC.map(c => `<th>${fi(c)}</th>`).join('')}<th>${fx}</th></tr><tr class="hd">${BRC.map(th).join('')}<th></th></tr>${rows || `<tr><td colspan="12">${none}</td></tr>`}</table></div>`;
